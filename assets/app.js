@@ -45,7 +45,7 @@
         <div class="player-box" data-video="${esc(p.videoId)}"><span class="ph">読み込み中…</span></div>
         <section class="rent-card" aria-label="家賃情報">
           <div class="rent-main">
-            <div class="rent-meta"><span class="chip">当サイト調べ</span>${esc(p.checkedAt)}時点</div>
+            <div class="rent-meta"><span class="chip">当サイト調べ</span>${p.checkedAt ? `${esc(p.checkedAt)}時点` : ''}</div>
             <div class="rent-name">${esc(p.name)}</div>
             <div class="rent-line"><strong>${man(p.rent)}</strong><span>${esc([p.plan, stationText(p)].filter(Boolean).join(' · '))}</span></div>
           </div>
@@ -72,6 +72,7 @@
         const card = en.target;
         if (en.isIntersecting && en.intersectionRatio >= 0.6) {
           currentCard = card;
+          pruneFeedPlayers(card);
           ensurePlayer(card);
           ensurePlayer(card.nextElementSibling);   // 次の動画も先に読み込んでおく（裏では止めておく）
           command(card, 'play');
@@ -81,6 +82,20 @@
       });
     }, { root: $('#feed'), threshold: [0, 0.6] });
     document.querySelectorAll('.card').forEach(c => io.observe(c));
+  }
+
+  // iPhoneは動画プレーヤーをたくさん同時に持つと、あとのものが真っ黒になる。
+  // 今見ている動画の前後1本ずつだけ残して、それ以外は片付ける（戻ってきたらまた読み込む）
+  function pruneFeedPlayers(current) {
+    const cards = [...document.querySelectorAll('#feed .card')];
+    const i = cards.indexOf(current);
+    for (const [card, pl] of players) {
+      if (Math.abs(cards.indexOf(card) - i) > 1) {
+        clearTimeout(pl.timer);
+        card.querySelector('.player-box').innerHTML = '<span class="ph">読み込み中…</span>';
+        players.delete(card);
+      }
+    }
   }
 
   function playerSrc(id, bust) {
@@ -208,7 +223,7 @@
         <div class="row">
           <button type="button" class="row-main" data-watch="${esc(p.id)}">
             <span class="row-thumb">${esc(p.plan)}<small>▶ 動画</small></span>
-            <span class="row-text"><b>${esc(p.name)}</b><strong>${man(p.rent)}</strong><span>${esc(stationText(p))}</span><small>当サイト調べ · ${esc(p.checkedAt)}時点</small></span>
+            <span class="row-text"><b>${esc(p.name)}</b><strong>${man(p.rent)}</strong><span>${esc(stationText(p))}</span><small>当サイト調べ${p.checkedAt ? ` · ${esc(p.checkedAt)}時点` : ''}</small></span>
           </button>
           <button type="button" class="icon-btn like${liked.has(p.id) ? ' on' : ''}" aria-label="いいね" aria-pressed="${liked.has(p.id)}" data-like="${esc(p.id)}"><svg width="20" height="20" viewBox="0 0 24 24" stroke-width="1.8" aria-hidden="true">${HEART}</svg></button>
         </div>`).join('')}</div>`;
@@ -218,28 +233,36 @@
   // 一覧の小さなプレビュー：画面に入ったマスだけ、音なしで動画を流す（画面から外れたら消して軽くする）
   const PREVIEW_Q = 'autoplay=1&muted=1&loop=1&controls=0&progress_bar=0&play_button=0&volume_control=0&fullscreen_button=0&timestamp=0&music_info=0&description=0&rel=0&native_context_menu=0&closed_caption=0';
   let pio;
+  const MAX_PREVIEWS = 6;             // iPhoneで真っ黒にならないよう、同時に動かすのは6マスまで
+  const visiblePreviews = new Set();
   function observePreviews() {
     pio?.disconnect();
+    visiblePreviews.clear();
     pio = new IntersectionObserver(entries => {
-      entries.forEach(en => {
-        const box = en.target;
-        if (en.isIntersecting) {
-          if (!box.firstChild) {
-            const f = document.createElement('iframe');
-            f.src = `https://www.tiktok.com/player/v1/${encodeURIComponent(box.dataset.preview)}?${PREVIEW_Q}`;
-            f.title = 'TikTokの動画のプレビュー';
-            f.allow = 'autoplay';
-            f.tabIndex = -1;
-            box.appendChild(f);
-          }
-        } else {
-          box.replaceChildren();
-        }
-      });
-    }, { rootMargin: '150px 0px' });
+      entries.forEach(en => en.isIntersecting ? visiblePreviews.add(en.target) : visiblePreviews.delete(en.target));
+      syncPreviews();
+    }, { rootMargin: '0px' });
     document.querySelectorAll('[data-preview]').forEach(b => pio.observe(b));
   }
-  function clearPreviews() { pio?.disconnect(); document.querySelectorAll('[data-preview]').forEach(b => b.replaceChildren()); }
+  function syncPreviews() {
+    const all = [...document.querySelectorAll('[data-preview]')];
+    const keep = new Set(all.filter(b => visiblePreviews.has(b)).slice(0, MAX_PREVIEWS));
+    all.forEach(box => {
+      if (keep.has(box)) {
+        if (!box.firstChild) {
+          const f = document.createElement('iframe');
+          f.src = `https://www.tiktok.com/player/v1/${encodeURIComponent(box.dataset.preview)}?${PREVIEW_Q}`;
+          f.title = 'TikTokの動画のプレビュー';
+          f.allow = 'autoplay';
+          f.tabIndex = -1;
+          box.appendChild(f);
+        }
+      } else if (box.firstChild) {
+        box.replaceChildren();
+      }
+    });
+  }
+  function clearPreviews() { pio?.disconnect(); visiblePreviews.clear(); document.querySelectorAll('[data-preview]').forEach(b => b.replaceChildren()); }
 
   // ---- 画面の切り替え ----
   function setView(view) {
@@ -249,8 +272,15 @@
     $('#feed').hidden = view !== 'feed';
     $('#list').hidden = view === 'feed';
     document.querySelectorAll('[data-view]').forEach(b => b.setAttribute('aria-pressed', b.dataset.view === view));
-    if (view !== 'feed') { players.forEach((_, card) => command(card, 'pause')); renderList(); }
-    else { clearPreviews(); if (currentCard) command(currentCard, 'play'); }
+    if (view !== 'feed') {
+      // 一覧を見ているあいだは、フィードのプレーヤーを全部片付けて軽くする
+      for (const [card, pl] of players) { clearTimeout(pl.timer); card.querySelector('.player-box').innerHTML = '<span class="ph">読み込み中…</span>'; }
+      players.clear();
+      renderList();
+    } else {
+      clearPreviews();
+      if (currentCard) { ensurePlayer(currentCard); ensurePlayer(currentCard.nextElementSibling); command(currentCard, 'play'); }
+    }
   }
 
   function toggleLike(id) {

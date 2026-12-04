@@ -69,7 +69,8 @@ function normalize(r) {
     walk: num(r.walk_min),
     address: r.address || '',
     sourceUrl: r.source_url || '',
-    checkedAt: r.checked_at || '',
+    // 確認日が空なら、募集状況の確認日を使う（日付は 2026-12-04 の形にそろえる）
+    checkedAt: String(r.checked_at || r.recruit_checked_at || r.published_at || '').replace(/\//g, '-'),
     publishedAt: r.published_at || '',
     memo: r.memo || '',
   };
