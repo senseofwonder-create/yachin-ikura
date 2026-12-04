@@ -181,6 +181,7 @@
     if (state.layout === 'grid') {
       body.innerHTML = `<div class="grid">${list.map(p => `
         <button type="button" class="tile" data-watch="${esc(p.id)}" aria-label="${esc(p.name)}の動画を見る">
+          <img class="thumb" src="/api/thumb/${encodeURIComponent(p.videoId)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.remove()">
           <svg class="play" width="16" height="16" viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M7 4v16l13-8z"/></svg>
           ${liked.has(p.id) ? `<svg class="liked" width="16" height="16" viewBox="0 0 24 24" fill="#E8453C" aria-hidden="true">${HEART}</svg>` : ''}
           <span class="t-plan">${esc(p.plan)}</span><span class="t-rent">${man(p.rent)}</span><span class="t-st">${esc(stationText(p))}</span>
@@ -189,7 +190,7 @@
       body.innerHTML = `<div class="rows">${list.map(p => `
         <div class="row">
           <button type="button" class="row-main" data-watch="${esc(p.id)}">
-            <span class="row-thumb">${esc(p.plan)}<small>▶ 動画</small></span>
+            <span class="row-thumb"><img class="thumb" src="/api/thumb/${encodeURIComponent(p.videoId)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.remove()">${esc(p.plan)}<small>▶ 動画</small></span>
             <span class="row-text"><b>${esc(p.name)}</b><strong>${man(p.rent)}</strong><span>${esc(stationText(p))}</span><small>当サイト調べ · ${esc(p.checkedAt)}時点</small></span>
           </button>
           <button type="button" class="icon-btn like${liked.has(p.id) ? ' on' : ''}" aria-label="いいね" aria-pressed="${liked.has(p.id)}" data-like="${esc(p.id)}"><svg width="20" height="20" viewBox="0 0 24 24" stroke-width="1.8" aria-hidden="true">${HEART}</svg></button>
