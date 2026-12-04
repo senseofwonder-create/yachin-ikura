@@ -14,6 +14,7 @@ export async function onRequestGet({ request }) {
   let rows = [], error = '';
   try {
     const res = await fetch(csvUrl + '&t=' + Date.now(), { cf: { cacheTtl: 0 } });
+    if (res.status === 400 || res.status === 401 || res.status === 403 || res.status === 404) throw new Error('スプレッドシートの「確認用」タブが、まだウェブに公開されていません。');
     if (!res.ok) throw new Error('確認用タブを読み込めませんでした（' + res.status + '）');
     const text = await res.text();
     if (/<html/i.test(text.slice(0, 200))) throw new Error('「確認用」タブがウェブに公開されていません');
