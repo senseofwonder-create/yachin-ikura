@@ -55,7 +55,7 @@
       </article>`).join('');
     // 1本目は画面の位置判定を待たずに、すぐ読み込み始める
     const first = feed.querySelector('.card');
-    if (first) { ensurePlayer(first, true); command(first, 'play'); }
+    if (first) { ensurePlayer(first, true); currentCard = first; command(first, 'play'); }
     observeCards();
   }
 
@@ -70,6 +70,7 @@
         if (en.isIntersecting && en.intersectionRatio >= 0.6) {
           ensurePlayer(card, true);
           ensurePlayer(card.nextElementSibling, false);   // 次の動画も先に読み込んでおく
+          currentCard = card;
           command(card, 'play');
         } else {
           command(card, 'pause');
@@ -105,6 +106,12 @@
   function send(pl, type) {
     pl.iframe.contentWindow?.postMessage({ 'x-tiktok-player': true, type, value: null }, '*');
   }
+
+  // iPhoneは、ページに1回触れるまで自動再生させてくれないことがある（低電力モードなど）。
+  // どこかに触れた最初の1回で、いま見えている動画を再生する
+  let currentCard = null;
+  const kick = () => { if (currentCard) command(currentCard, 'play'); };
+  ['touchend', 'click', 'keydown'].forEach(ev => window.addEventListener(ev, kick, { once: true, passive: true }));
 
   // プレーヤーからの合図（準備完了・エラー）
   window.addEventListener('message', e => {

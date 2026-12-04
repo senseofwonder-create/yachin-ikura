@@ -62,6 +62,8 @@ export async function onRequestGet({ params, request }) {
       var box = document.getElementById('playerBox'), frame = box.querySelector('iframe'), retry = 0;
       function send(type) { frame && frame.contentWindow && frame.contentWindow.postMessage({ 'x-tiktok-player': true, type: type, value: null }, '*'); }
       function play() { send('mute'); send('play'); }   // 自動再生は音なしのときだけ許される
+      // iPhoneはページに1回触れるまで自動再生させてくれないことがあるので、最初に触れたときに再生する
+      ['touchend', 'click', 'keydown'].forEach(function (ev) { window.addEventListener(ev, play, { once: true, passive: true }); });
       window.addEventListener('message', function (e) {
         if (!frame || e.source !== frame.contentWindow) return;
         var d = e.data; if (typeof d === 'string') { try { d = JSON.parse(d); } catch (_) { return; } }
