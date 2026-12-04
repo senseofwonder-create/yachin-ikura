@@ -3,6 +3,11 @@ export const CONFIG = {
   // スプレッドシートの「公開用」タブを「ウェブに公開（CSV）」したときのURL
   SHEET_CSV_URL: 'https://docs.google.com/spreadsheets/d/e/2PACX-1vRRGSVC33Nc5O1ZfTXcmsPYZ1f9EhFS0-FTUCt0lw-sCHJdcelSma6Fgurnmb1B39de7MiGXYJr3i5d/pub?gid=555000&single=true&output=csv',
 
+  // スプレッドシート本体のID（確認ページの「シートのこの行を開く」で使う）
+  SHEET_ID: '1G94Mw0RNNZ9VV5q-PRPlaCBVl1vE0Mtw04NSIc6rsSc',
+  SHEET_LIST_GID: 1303637760,      // 「物件リスト」タブ
+  CHECK_GID: 557000,               // 「確認用」タブ（ウェブに公開しておく）
+
   // false のあいだは、一般の人には準備中ページを見せ、検索にも載せない
   // 20件そろって本公開するときに true にする
   LAUNCHED: false,
