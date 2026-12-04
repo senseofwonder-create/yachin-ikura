@@ -1,7 +1,7 @@
 // サイト全体の設定。変えるのはここだけでOK。
 export const CONFIG = {
   // スプレッドシートの「公開用」タブを「ウェブに公開（CSV）」したときのURL
-  SHEET_CSV_URL: 'ここに公開用タブのCSVのURLを貼る',
+  SHEET_CSV_URL: 'https://docs.google.com/spreadsheets/d/e/2PACX-1vRRGSVC33Nc5O1ZfTXcmsPYZ1f9EhFS0-FTUCt0lw-sCHJdcelSma6Fgurnmb1B39de7MiGXYJr3i5d/pub?gid=555000&single=true&output=csv',
 
   // false のあいだは、一般の人には準備中ページを見せ、検索にも載せない
   // 20件そろって本公開するときに true にする
