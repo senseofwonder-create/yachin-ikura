@@ -21,13 +21,14 @@ export async function onRequestGet({ params, request, waitUntil }) {
   try {
     const res = await fetch('https://www.tiktok.com/oembed?url=' + encodeURIComponent(pageUrl), {
       headers: {
-        'User-Agent': 'Mozilla/5.0 (compatible; yachin-ikura/1.0; +https://yachin-ikura.pages.dev)',
-        Accept: 'application/json',
+        'User-Agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1',
+        Accept: 'application/json,text/html;q=0.9,*/*;q=0.8',
+        'Accept-Language': 'ja-JP,ja;q=0.9',
       },
     });
     if (!res.ok) throw new Error('oembed ' + res.status);
     const data = await res.json();
-    if (debug) return Response.json({ step: 'oembed', ok: true, thumbnail: data.thumbnail_url || null });
+    if (debug) return Response.json({ step: 'oembed', ok: true, thumbnail: data.thumbnail_url || null, keys: Object.keys(data) });
     if (!data.thumbnail_url || !/^https:\/\//.test(data.thumbnail_url)) throw new Error('no thumbnail');
     // TikTokの画像URLには期限があるので、短めにキャッシュする
     const out = new Response(null, {
