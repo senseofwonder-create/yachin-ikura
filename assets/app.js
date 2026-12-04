@@ -20,8 +20,8 @@
   // ---- 読み込み ----
   async function load() {
     try {
-      const res = await fetch('/api/properties');
-      const data = await res.json();
+      // ページに最初から入っている物件データがあれば、それを使う（通信を1回減らして速くする）
+      const data = window.__ITEMS ? { items: window.__ITEMS } : await (await fetch('/api/properties')).json();
       if (data.error) throw new Error(data.error);
       state.items = data.items || [];
     } catch (e) {
@@ -53,6 +53,9 @@
           <a class="detail-btn" href="/bukken/${encodeURIComponent(p.id)}">詳細</a>
         </section>
       </article>`).join('');
+    // 1本目は画面の位置判定を待たずに、すぐ読み込み始める
+    const first = feed.querySelector('.card');
+    if (first) { ensurePlayer(first, true); command(first, 'play'); }
     observeCards();
   }
 

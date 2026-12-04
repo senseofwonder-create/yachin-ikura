@@ -102,6 +102,7 @@ ${description ? `<meta name="description" content="${esc(description)}">
 <meta property="og:type" content="article"><meta property="og:url" content="${esc(url.origin + url.pathname)}">` : ''}
 <link rel="canonical" href="${esc(url.origin + url.pathname)}">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://www.tiktok.com">
 <link rel="stylesheet" href="/assets/style.css">
 </head><body class="page">
 <header class="top"><a class="logo" href="/">家賃いくら<span>？</span></a><span class="tag">家賃がわかる部屋ツアー</span></header>
