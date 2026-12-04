@@ -22,7 +22,8 @@ export async function onRequestGet({ request }) {
     rows = body.map(r => Object.fromEntries(head.map((h, i) => [h.trim(), (r[i] ?? '').trim()])));
   } catch (e) { error = e.message; }
 
-  const checked = r => /^true$/i.test(r.ryu_checked) || !!r.adopted;
+  const doubt = r => /【違う可能性/.test((r.c_evidence || '') + (r.m_evidence || ''));
+  const checked = r => (/^true$/i.test(r.ryu_checked) || !!r.adopted) && !doubt(r);
   const counts = { todo: rows.filter(r => !checked(r)).length, done: rows.filter(checked).length, all: rows.length };
   const list = rows.filter(r => show === 'all' || (show === 'done' ? checked(r) : !checked(r)));
 
@@ -45,7 +46,8 @@ export async function onRequestGet({ request }) {
     if (!conf && !u && !name) return `<section class="ans none"><h3>${who}の答え</h3><p class="mut">まだ調べていません</p></section>`;
     return `<section class="ans ${r.adopted === who ? 'picked' : ''}"><h3>${who}の答え${r.adopted === who ? ' <span class="b ok">採用</span>' : ''}</h3>
       <p class="nm">${esc(name || '（物件名なし）')} ${confBadge(conf)}</p>
-      ${u ? `<a class="btn main" href="${esc(u)}" target="_blank" rel="noopener">${esc(portal(u))}で見る</a>` : '<p class="mut">URLなし</p>'}
+      ${u ? `<div class="pics" data-src="${esc(u)}"><span class="mut">写真を読み込み中…</span></div>
+      <a class="btn" href="${esc(u)}" target="_blank" rel="noopener">${esc(portal(u))}を開く</a>` : '<p class="mut">URLなし</p>'}
       ${ev ? `<details><summary>根拠</summary><p>${esc(ev)}</p></details>` : ''}
     </section>`;
   };
@@ -58,13 +60,14 @@ export async function onRequestGet({ request }) {
     <div class="v">${r.video_id ? `<iframe src="https://www.tiktok.com/player/v1/${esc(r.video_id)}?muted=1&amp;rel=0&amp;description=0&amp;music_info=0" allow="fullscreen" loading="lazy" title="TikTokの動画"></iframe>` : '<p class="ph">動画IDなし</p>'}</div>
     <div class="i">
       <div class="top"><span class="row">${esc(r.row)}行目</span>${cmpBadge(r.compare)}${stateBadge(r.listing_state)}${r.adopted ? `<span class="b ok">判定：${esc(r.adopted)}</span>` : (/^true$/i.test(r.ryu_checked) ? '<span class="b ok">確認済み</span>' : '')}</div>
+      ${doubt(r) ? '<p class="warnbox">見直しで「違う可能性」が見つかりました。写真を見比べて、違っていれば下の「やっぱり違う」を押してください。</p>' : ''}
       <div class="two">${side(r, 'Claude')}${side(r, 'Muse')}</div>
       ${app && !checked(r) && (hasC(r) || hasM(r)) ? `<p class="q">動画に合っているのはどちら？</p><div class="judge">
         ${hasC(r) && r.c_url ? pick(r, 'claude', 'Claudeが正しい', 'ok', '') : ''}
         ${hasM(r) && r.m_url ? pick(r, 'muse', 'Museが正しい', 'ok2', '') : ''}
         ${pick(r, 'none', 'どちらも違う', 'ng', 'どちらも違う、で両方に調べ直してもらいますか？')}
       </div>${!(hasC(r) && hasM(r)) ? `<p class="mut">${hasC(r) ? 'Muse' : 'Claude'}はまだ調べていません。待ってから比べることもできます。</p>` : ''}` : ''}
-      ${app && checked(r) ? `<div class="judge">${pick(r, 'none', 'やっぱり違う（サイトから外して調べ直す）', 'ng', 'サイトから外して、ClaudeとMuseに調べ直してもらいますか？')}</div>` : ''}
+      ${app && (checked(r) || doubt(r)) && (r.adopted || /^true$/i.test(r.ryu_checked)) ? `<div class="judge">${pick(r, 'none', 'やっぱり違う（サイトから外して調べ直す）', 'ng', 'サイトから外して、ClaudeとMuseに調べ直してもらいますか？')}</div>` : ''}
       ${r.name ? `<details class="cur"><summary>サイトに出す情報（${esc(r.name)}）</summary>
         <p class="rent">${yen(r.rent)}<small>管理費 ${yen(r.fee)}</small></p>
         <dl>
@@ -112,11 +115,36 @@ details{background:#0d0d0d;border:1px solid var(--line);border-radius:10px;paddi
 .mut{color:var(--mut);font-size:13px;margin:4px 0}.q{margin:6px 0;font-weight:700}.cur{margin-top:8px}
 @media(min-width:900px){.two{grid-template-columns:1fr 1fr}}
 .empty,.err{color:var(--sub);text-align:center;padding:40px 10px}.err{color:#ff8a80}
-@media(min-width:760px){.c{grid-template-columns:340px 1fr}.v iframe{max-height:none}}
+.v{position:sticky;top:76px;z-index:2}.v iframe{max-height:46vh}
+.pics{display:flex;gap:4px;overflow-x:auto;margin:0 0 8px;padding-bottom:4px;scroll-snap-type:x mandatory}.pics img{height:150px;width:auto;border-radius:6px;flex:none;scroll-snap-align:start;cursor:zoom-in;background:#222}
+.warnbox{background:#45181a;color:#ffb4ae;border-radius:10px;padding:8px 10px;font-size:13px;margin:6px 0}
+#lb{position:fixed;inset:0;background:rgba(0,0,0,.92);z-index:50;display:none;align-items:center;justify-content:center;flex-direction:column}#lb.on{display:flex}#lb img{max-width:100vw;max-height:82vh;object-fit:contain}#lb p{color:#ccc;font-size:13px;margin:8px}
+@media(min-width:760px){.c{grid-template-columns:340px 1fr}.v{position:relative;top:0}.v iframe{max-height:none;position:sticky;top:90px}.pics img{height:190px}}
 </style></head><body>
 <header><h1>確認ページ <span>（Ryuさん専用）</span></h1>
 <nav>${tab('todo', 'まだ判定していない')}${tab('done', '判定済み')}${tab('all', 'すべて')}<a href="/add" style="border-color:#E8453C;color:#ff8a80">＋ 動画を追加</a></nav></header>
 <main>${error ? `<p class="err">${esc(error)}</p>` : cards || '<p class="empty">ここに表示する物件はありません。</p>'}</main>
+<div id="lb"><img alt=""><p>写真をタップで閉じる／左右にスワイプで次の写真</p></div>
+<script>{
+const lb=document.getElementById('lb'),lbi=lb.querySelector('img');let cur=[],idx=0;
+const show=()=>{lbi.src=cur[idx];lb.classList.add('on');};
+lb.addEventListener('click',()=>lb.classList.remove('on'));
+let sx=0;lb.addEventListener('touchstart',e=>{sx=e.touches[0].clientX},{passive:true});
+lb.addEventListener('touchend',e=>{const dx=e.changedTouches[0].clientX-sx;if(Math.abs(dx)>40){e.preventDefault();idx=(idx+(dx<0?1:-1)+cur.length)%cur.length;show();}});
+const fill=async box=>{
+  const src=box.dataset.src;
+  try{
+    const r=await fetch('/api/photos?url='+encodeURIComponent(src),{credentials:'same-origin'});
+    const d=await r.json();
+    if(!d.photos||!d.photos.length){box.innerHTML='<span class="mut">写真を取得できませんでした（下のボタンから開いてください）</span>';return;}
+    box.innerHTML='';
+    d.photos.forEach((u,i)=>{const im=document.createElement('img');im.loading='lazy';im.referrerPolicy='no-referrer';im.src=u;im.alt='';im.onerror=()=>im.remove();
+      im.addEventListener('click',()=>{cur=[...box.querySelectorAll('img')].map(x=>x.src);idx=cur.indexOf(im.src);show();});box.appendChild(im);});
+  }catch(e){box.innerHTML='<span class="mut">写真を取得できませんでした</span>';}
+};
+const io=new IntersectionObserver(es=>es.forEach(en=>{if(en.isIntersecting){io.unobserve(en.target);fill(en.target);}}),{rootMargin:'400px'});
+document.querySelectorAll('.pics').forEach(b=>io.observe(b));
+}</script>
 </body></html>`;
   return new Response(html, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow' } });
 }
