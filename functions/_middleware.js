@@ -7,6 +7,11 @@ export async function onRequest(context) {
   const { request, next, env } = context;
   const url = new URL(request.url);
 
+  // 作業用のファイルはサイトには出さない
+  if (url.pathname.startsWith('/tools/') || url.pathname === '/README.md') {
+    return new Response('Not found', { status: 404 });
+  }
+
   if (!CONFIG.LAUNCHED) {
     if (url.searchParams.get('preview') === CONFIG.PREVIEW_KEY) {
       return new Response(null, {
