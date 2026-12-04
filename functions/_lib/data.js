@@ -1,0 +1,102 @@
+import { CONFIG } from './config.js';
+
+// CSVを読み込む（引用符・カンマ・改行入りのセルに対応）
+export function parseCsv(text) {
+  const rows = [];
+  let row = [];
+  let cell = '';
+  let quoted = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (quoted) {
+      if (ch === '"') {
+        if (text[i + 1] === '"') { cell += '"'; i++; } else { quoted = false; }
+      } else {
+        cell += ch;
+      }
+    } else if (ch === '"') {
+      quoted = true;
+    } else if (ch === ',') {
+      row.push(cell); cell = '';
+    } else if (ch === '\n' || ch === '\r') {
+      if (ch === '\r' && text[i + 1] === '\n') i++;
+      row.push(cell); rows.push(row); row = []; cell = '';
+    } else {
+      cell += ch;
+    }
+  }
+  if (cell !== '' || row.length) { row.push(cell); rows.push(row); }
+  return rows.filter(r => r.some(c => c.trim() !== ''));
+}
+
+const num = v => {
+  const n = Number(String(v ?? '').replace(/[,円\s]/g, ''));
+  return Number.isFinite(n) && String(v).trim() !== '' ? n : null;
+};
+
+// 初期費用の内訳（日割り家賃は入居日で変わるので含めない）
+export function costBreakdown(p) {
+  const c = CONFIG.COST;
+  if (p.rent == null) return null;
+  const monthly = p.rent + (p.fee || 0);
+  const items = [
+    { label: '敷金', note: `家賃×${p.deposit ?? 0}ヶ月`, value: p.rent * (p.deposit || 0) },
+    { label: '礼金', note: `家賃×${p.keyMoney ?? 0}ヶ月`, value: p.rent * (p.keyMoney || 0) },
+    { label: '仲介手数料', note: `家賃の${c.brokerMonths}ヶ月分＋税`, value: Math.round(p.rent * c.brokerMonths * (1 + c.taxRate)) },
+    { label: '前家賃', note: '入居翌月分の家賃＋管理費', value: monthly },
+    { label: '保証会社', note: `家賃＋管理費の${Math.round(c.guaranteeRate * 100)}%`, value: Math.round(monthly * c.guaranteeRate) },
+    { label: '火災保険', note: '2年分の目安', value: c.fireInsurance },
+    { label: '鍵交換', note: '目安', value: c.keyChange },
+  ];
+  return { items, total: items.reduce((s, i) => s + i.value, 0) };
+}
+
+function normalize(r) {
+  const p = {
+    id: String(r.video_id || '').trim(),
+    videoId: String(r.video_id || '').trim(),
+    tiktokUrl: r.tiktok_url || '',
+    creator: r.creator || '',
+    name: r.name || '',
+    rent: num(r.rent),
+    fee: num(r.fee),
+    deposit: num(r.deposit_months),
+    keyMoney: num(r.key_money_months),
+    plan: r.plan || '',
+    area: num(r.area_m2),
+    age: num(r.age_years),
+    station: (r.station || '').replace(/駅$/, ''),
+    walk: num(r.walk_min),
+    address: r.address || '',
+    sourceUrl: r.source_url || '',
+    checkedAt: r.checked_at || '',
+    publishedAt: r.published_at || '',
+    memo: r.memo || '',
+  };
+  const cost = costBreakdown(p);
+  p.initialCost = cost ? cost.total : null;
+  return p;
+}
+
+// 公開用タブのデータを取ってくる（5分キャッシュ）
+export async function loadProperties() {
+  if (!/^https:\/\//.test(CONFIG.SHEET_CSV_URL)) {
+    throw new Error('config.js の SHEET_CSV_URL がまだ設定されていません');
+  }
+  const res = await fetch(CONFIG.SHEET_CSV_URL, { cf: { cacheTtl: 300, cacheEverything: true } });
+  if (!res.ok) throw new Error(`スプレッドシートを読めませんでした（${res.status}）`);
+  const rows = parseCsv(await res.text());
+  if (rows.length < 2) return [];
+  const head = rows[0].map(h => h.trim());
+  return rows.slice(1)
+    .map(cols => Object.fromEntries(head.map((h, i) => [h, (cols[i] ?? '').trim()])))
+    .map(normalize)
+    .filter(p => p.videoId && p.name && p.rent != null)
+    .sort((a, b) => String(b.publishedAt).localeCompare(String(a.publishedAt)));
+}
+
+export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+export const fmtMan = n => (n == null ? '—' : `${(Math.round(n / 1000) / 10).toFixed(1).replace(/\.0$/, '')}万円`);
+export const fmtYen = n => (n == null ? '—' : `${n.toLocaleString('ja-JP')}円`);
+export const stationText = p => (p.station ? `${p.station}駅${p.walk != null ? ` 徒歩${p.walk}分` : ''}` : '');

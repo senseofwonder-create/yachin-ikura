@@ -1,0 +1,22 @@
+// サイト全体の設定。変えるのはここだけでOK。
+export const CONFIG = {
+  // スプレッドシートの「公開用」タブを「ウェブに公開（CSV）」したときのURL
+  SHEET_CSV_URL: 'ここに公開用タブのCSVのURLを貼る',
+
+  // false のあいだは、一般の人には準備中ページを見せ、検索にも載せない
+  // 20件そろって本公開するときに true にする
+  LAUNCHED: false,
+
+  // 準備中のあいだ、Ryuさんだけが本番の画面を見るための合言葉
+  // https://（サイトのURL）/?preview=この文字 を一度開くと、30日間本番の画面が見られる
+  PREVIEW_KEY: 'yachin-preview',
+
+  // 初期費用の目安の前提（スプレッドシートの「初期費用の前提」タブと同じ値にしておく）
+  COST: {
+    brokerMonths: 1,     // 仲介手数料（家賃の何ヶ月分）
+    taxRate: 0.1,        // 仲介手数料にかかる消費税
+    guaranteeRate: 0.5,  // 保証会社（月額合計に対する割合）
+    fireInsurance: 20000,
+    keyChange: 20000,
+  },
+};

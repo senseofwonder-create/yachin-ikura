@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>家賃いくら？｜TikTokの部屋ツアーの家賃がわかる</title>
+<meta name="description" content="TikTokで見つけた部屋ツアー、家賃いくら？ 動画と一緒に、当サイトが調べた家賃・初期費用の目安を紹介します。">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="stylesheet" href="/assets/style.css">
+</head>
+<body class="app">
+
+<header class="top">
+  <a class="logo" href="/">家賃いくら<span>？</span></a>
+  <span class="tag">家賃がわかる部屋ツアー</span>
+</header>
+
+<main id="feed" class="feed" aria-label="動画フィード"></main>
+
+<section id="list" class="list" hidden aria-label="物件一覧">
+  <div class="list-head">
+    <div class="list-title"><h1 id="listTitle">物件一覧</h1><span id="listCount"></span></div>
+    <div class="layout-toggle" role="group" aria-label="表示の切り替え">
+      <button type="button" data-layout="grid" aria-label="グリッドで表示" aria-pressed="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18M15 3v18M3 9h18M3 15h18"/></svg></button>
+      <button type="button" data-layout="rows" aria-label="リストで表示" aria-pressed="false"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1.2" fill="currentColor"/><circle cx="4.5" cy="12" r="1.2" fill="currentColor"/><circle cx="4.5" cy="18" r="1.2" fill="currentColor"/></svg></button>
+    </div>
+  </div>
+  <div class="chips" id="filters"></div>
+  <div class="chips" id="sorts"></div>
+  <div id="listBody"></div>
+</section>
+
+<div class="cat" aria-hidden="true">
+  <svg width="56" height="32" viewBox="0 0 64 36" overflow="visible">
+    <ellipse cx="30" cy="35" rx="22" ry="1.6" fill="rgba(255,255,255,0.12)"/>
+    <g class="c-body">
+      <path class="c-tail" d="M10 30 C3 28 1 20 6 15" fill="none" stroke="#e9b27a" stroke-width="3.2" stroke-linecap="round"/>
+      <ellipse cx="26" cy="27.5" rx="17" ry="7.5" fill="#f2c493"/>
+      <path d="M18 21 q1.5 3 0 6 M23 20.3 q1.5 3.5 0 7 M28 20.5 q1.5 3 0 6" fill="none" stroke="#dc9a5c" stroke-width="1.4" stroke-linecap="round"/>
+      <ellipse cx="13" cy="33" rx="4" ry="2.2" fill="#f2c493"/>
+      <ellipse cx="20" cy="34" rx="3.6" ry="2" fill="#f2c493"/>
+      <g class="c-head">
+        <path d="M39.5 15 L40 6.5 L45 11.5 Z M48 11.5 L53 6.5 L53.5 15 Z" fill="#f2c493"/>
+        <path d="M41 13 L41.3 9 L43.6 11.6 Z M49.4 11.6 L51.7 9 L52 13 Z" fill="#ffb3c1"/>
+        <circle cx="46.5" cy="19" r="8.5" fill="#f2c493"/>
+        <path d="M44 11.6 q.8 2 0 3.4 M49 11.6 q-.8 2 0 3.4" fill="none" stroke="#dc9a5c" stroke-width="1.2" stroke-linecap="round"/>
+        <path d="M41.6 18.6 q1.4 1.5 2.8 0 M48.6 18.6 q1.4 1.5 2.8 0" fill="none" stroke="#3a2a1e" stroke-width="1.1" stroke-linecap="round"/>
+        <path d="M45.6 21.4 h1.8 l-.9 1.1 Z" fill="#ff8fa3"/>
+        <path d="M46.5 22.5 q-1 1.2 -2 .6 M46.5 22.5 q1 1.2 2 .6" fill="none" stroke="#3a2a1e" stroke-width=".8" stroke-linecap="round"/>
+        <ellipse class="c-tongue" cx="46.5" cy="25.3" rx="1.3" ry="1.9" fill="#ff7f96"/>
+      </g>
+      <rect class="c-paw" x="33" y="24.6" width="12.5" height="4.6" rx="2.3" fill="#f7d3ab"/>
+    </g>
+  </svg>
+</div>
+
+<nav class="tabbar" aria-label="メニュー">
+  <button type="button" data-view="feed" aria-pressed="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M10.5 9.5v5l4-2.5z" fill="currentColor"/></svg>動画</button>
+  <button type="button" data-view="list" aria-pressed="false"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18M15 3v18M3 9h18M3 15h18"/></svg>一覧</button>
+  <button type="button" data-view="liked" aria-pressed="false"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 20.5s-7.5-4.6-9.2-9.3C1.7 8 3.9 4.5 7.3 4.5c2 0 3.4 1.1 4.7 2.7 1.3-1.6 2.7-2.7 4.7-2.7 3.4 0 5.6 3.5 4.5 6.7-1.7 4.7-9.2 9.3-9.2 9.3z"/></svg><span>いいね<span id="likeCount"></span></span></button>
+  <a href="/about.html"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>その他</a>
+</nav>
+
+<div id="a2hs" class="a2hs" role="status" hidden>
+  <div class="a2hs-row">
+    <div class="a2hs-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="#fff"><path d="M12 20.5s-7.5-4.6-9.2-9.3C1.7 8 3.9 4.5 7.3 4.5c2 0 3.4 1.1 4.7 2.7 1.3-1.6 2.7-2.7 4.7-2.7 3.4 0 5.6 3.5 4.5 6.7-1.7 4.7-9.2 9.3-9.2 9.3z"/></svg></div>
+    <div><b>いいねした物件を保存しました</b><p>ホーム画面に追加しておくと、アプリみたいにワンタップで開けて、いいねした物件にすぐ戻れます。</p></div>
+  </div>
+  <div class="a2hs-btns"><button type="button" id="a2hsLater">あとで</button><button type="button" id="a2hsHow" class="primary">ホーム画面に追加する方法</button></div>
+</div>
+
+<dialog id="howto" class="sheet">
+  <div class="handle"></div>
+  <h2>ホーム画面に追加する方法</h2>
+  <h3>iPhone（Safari）</h3>
+  <p>1. 画面下の共有ボタン（四角から矢印が出たマーク）をタップ<br>2.「ホーム画面に追加」を選ぶ<br>3. 右上の「追加」をタップ</p>
+  <p class="note">共有ボタンが見つからないときは「…」メニューの中にあります</p>
+  <h3>Android（Chrome）</h3>
+  <p>1. 右上の「︙」メニューをタップ<br>2.「ホーム画面に追加」または「アプリをインストール」を選ぶ</p>
+  <form method="dialog"><button class="primary wide">わかった</button></form>
+</dialog>
+
+<script src="/assets/app.js" defer></script>
+</body>
+</html>

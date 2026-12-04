@@ -1,0 +1,217 @@
+(() => {
+  'use strict';
+
+  const $ = s => document.querySelector(s);
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const man = n => (n == null ? '—' : `${(Math.round(n / 1000) / 10).toFixed(1).replace(/\.0$/, '')}万円`);
+  const stationText = p => (p.station ? `${p.station}駅${p.walk != null ? `${p.walk}分` : ''}` : '');
+  const HEART = '<path d="M12 20.5s-7.5-4.6-9.2-9.3C1.7 8 3.9 4.5 7.3 4.5c2 0 3.4 1.1 4.7 2.7 1.3-1.6 2.7-2.7 4.7-2.7 3.4 0 5.6 3.5 4.5 6.7-1.7 4.7-9.2 9.3-9.2 9.3z"/>';
+
+  // ---- いいね（この端末に保存） ----
+  const LIKE_KEY = 'yi_likes', A2HS_KEY = 'yi_a2hs_done';
+  const store = {
+    get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (_) { return d; } },
+    set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (_) { /* 保存できない環境では何もしない */ } },
+  };
+  const liked = new Set(store.get(LIKE_KEY, []));
+
+  const state = { items: [], view: 'feed', filter: 'all', sort: 'new', layout: 'grid' };
+
+  // ---- 読み込み ----
+  async function load() {
+    try {
+      const res = await fetch('/api/properties');
+      const data = await res.json();
+      if (data.error) throw new Error(data.error);
+      state.items = data.items || [];
+    } catch (e) {
+      $('#feed').innerHTML = `<p class="empty">物件データを読み込めませんでした。<br>${esc(e.message)}</p>`;
+      return;
+    }
+    renderFeed();
+    renderList();
+    updateLikeCount();
+    const want = new URLSearchParams(location.search).get('v');
+    if (want) scrollToItem(want);
+  }
+
+  // ---- フィード ----
+  function renderFeed() {
+    const feed = $('#feed');
+    if (!state.items.length) { feed.innerHTML = '<p class="empty">まだ物件がありません。</p>'; return; }
+    feed.innerHTML = state.items.map(p => `
+      <article class="card" data-id="${esc(p.id)}">
+        <div class="card-head"><span>TikTokの投稿 · ${esc(p.creator)}</span><a href="${esc(p.tiktokUrl)}" target="_blank" rel="noopener">元の投稿を見る</a></div>
+        <div class="player-box" data-video="${esc(p.videoId)}"><span class="ph">読み込み中…</span></div>
+        <section class="rent-card" aria-label="家賃情報">
+          <div class="rent-main">
+            <div class="rent-meta"><span class="chip">当サイト調べ</span>${esc(p.checkedAt)}時点</div>
+            <div class="rent-name">${esc(p.name)}</div>
+            <div class="rent-line"><strong>${man(p.rent)}</strong><span>${esc([p.plan, stationText(p)].filter(Boolean).join(' · '))}</span></div>
+          </div>
+          <button type="button" class="icon-btn like${liked.has(p.id) ? ' on' : ''}" aria-label="いいね" aria-pressed="${liked.has(p.id)}" data-like="${esc(p.id)}"><svg width="20" height="20" viewBox="0 0 24 24" stroke-width="1.8" aria-hidden="true">${HEART}</svg></button>
+          <a class="detail-btn" href="/bukken/${encodeURIComponent(p.id)}">詳細</a>
+        </section>
+      </article>`).join('');
+    observeCards();
+  }
+
+  // 画面に入った動画だけ再生、外れたら一時停止
+  const players = new Map();   // card -> { iframe, ready, wantPlay }
+  let io;
+  function observeCards() {
+    io?.disconnect();
+    io = new IntersectionObserver(entries => {
+      entries.forEach(en => {
+        const card = en.target;
+        if (en.isIntersecting && en.intersectionRatio >= 0.6) {
+          ensurePlayer(card);
+          ensurePlayer(card.nextElementSibling);   // 次の動画も先に読み込んでおく
+          command(card, 'play');
+        } else {
+          command(card, 'pause');
+        }
+      });
+    }, { root: $('#feed'), threshold: [0, 0.6] });
+    document.querySelectorAll('.card').forEach(c => io.observe(c));
+  }
+
+  function ensurePlayer(card) {
+    if (!card || players.has(card)) return;
+    const box = card.querySelector('.player-box');
+    const id = box.dataset.video;
+    const iframe = document.createElement('iframe');
+    iframe.src = `https://www.tiktok.com/player/v1/${encodeURIComponent(id)}?muted=1&loop=1&rel=0&description=0&music_info=0`;
+    iframe.title = 'TikTokの動画';
+    iframe.allow = 'autoplay; fullscreen';
+    box.replaceChildren(iframe);
+    players.set(card, { iframe, ready: false, wantPlay: false });
+  }
+
+  function command(card, type) {
+    const pl = players.get(card);
+    if (!pl) return;
+    if (type === 'play') pl.wantPlay = true;
+    if (type === 'pause') pl.wantPlay = false;
+    if (pl.ready) pl.iframe.contentWindow?.postMessage({ 'x-tiktok-player': true, type, value: null }, '*');
+  }
+
+  // プレーヤーからの合図（準備完了・エラー）
+  window.addEventListener('message', e => {
+    if (!/tiktok\.com$/.test(new URL(e.origin || 'http://x').hostname)) return;
+    let d = e.data;
+    if (typeof d === 'string') { try { d = JSON.parse(d); } catch (_) { return; } }
+    if (!d || !d.type) return;
+    for (const [card, pl] of players) {
+      if (pl.iframe.contentWindow !== e.source) continue;
+      if (d.type === 'onPlayerReady') {
+        pl.ready = true;
+        if (pl.wantPlay) command(card, 'play');
+      }
+      if (d.type === 'onPlayerError' && d.value && d.value.errorCode === 1001) {
+        removeItem(card.dataset.id);   // 削除・非公開になった動画は隠す
+      }
+    }
+  });
+
+  function removeItem(id) {
+    state.items = state.items.filter(p => p.id !== id);
+    const card = document.querySelector(`.card[data-id="${CSS.escape(id)}"]`);
+    if (card) { players.delete(card); card.remove(); }
+    renderList();
+  }
+
+  function scrollToItem(id) {
+    const card = document.querySelector(`.card[data-id="${CSS.escape(id)}"]`);
+    if (card) card.scrollIntoView({ block: 'start' });
+  }
+
+  // ---- 一覧 ----
+  const FILTERS = [
+    ['all', 'すべて', () => true],
+    ['small', '1R・1K・1DK', p => /^(1R|1K|1DK)$/.test(p.plan)],
+    ['one', '1LDK', p => p.plan === '1LDK'],
+    ['two', '2LDK以上', p => /^[2-9]/.test(p.plan)],
+    ['liked', 'いいね済み', p => liked.has(p.id)],
+  ];
+  const SORTS = [
+    ['new', '新着順', (a, b) => String(b.publishedAt).localeCompare(String(a.publishedAt))],
+    ['cheap', '家賃が安い順', (a, b) => a.rent - b.rent],
+    ['high', '家賃が高い順', (a, b) => b.rent - a.rent],
+  ];
+
+  function chips(el, list, current, key) {
+    el.innerHTML = list.map(([id, label]) => `<button type="button" data-${key}="${id}" aria-pressed="${id === current}">${label}</button>`).join('');
+  }
+
+  function renderList() {
+    chips($('#filters'), FILTERS, state.filter, 'filter');
+    chips($('#sorts'), SORTS, state.sort, 'sort');
+    document.querySelectorAll('[data-layout]').forEach(b => b.setAttribute('aria-pressed', b.dataset.layout === state.layout));
+    const f = FILTERS.find(x => x[0] === state.filter)[2];
+    const s = SORTS.find(x => x[0] === state.sort)[2];
+    const list = state.items.filter(f).sort(s);
+    $('#listTitle').textContent = state.filter === 'liked' ? 'いいねした物件' : '物件一覧';
+    $('#listCount').textContent = `${list.length}件`;
+    const body = $('#listBody');
+    if (!list.length) {
+      body.innerHTML = `<p class="empty">${state.filter === 'liked' ? 'まだいいねした物件はありません。<br>動画のハートを押すとここに集まります。' : 'この条件の物件はまだありません。'}</p>`;
+      return;
+    }
+    if (state.layout === 'grid') {
+      body.innerHTML = `<div class="grid">${list.map(p => `
+        <button type="button" class="tile" data-watch="${esc(p.id)}" aria-label="${esc(p.name)}の動画を見る">
+          <svg class="play" width="16" height="16" viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M7 4v16l13-8z"/></svg>
+          ${liked.has(p.id) ? `<svg class="liked" width="16" height="16" viewBox="0 0 24 24" fill="#E8453C" aria-hidden="true">${HEART}</svg>` : ''}
+          <span class="t-plan">${esc(p.plan)}</span><span class="t-rent">${man(p.rent)}</span><span class="t-st">${esc(stationText(p))}</span>
+        </button>`).join('')}</div>`;
+    } else {
+      body.innerHTML = `<div class="rows">${list.map(p => `
+        <div class="row">
+          <button type="button" class="row-main" data-watch="${esc(p.id)}">
+            <span class="row-thumb">${esc(p.plan)}<small>▶ 動画</small></span>
+            <span class="row-text"><b>${esc(p.name)}</b><strong>${man(p.rent)}</strong><span>${esc(stationText(p))}</span><small>当サイト調べ · ${esc(p.checkedAt)}時点</small></span>
+          </button>
+          <button type="button" class="icon-btn like${liked.has(p.id) ? ' on' : ''}" aria-label="いいね" aria-pressed="${liked.has(p.id)}" data-like="${esc(p.id)}"><svg width="20" height="20" viewBox="0 0 24 24" stroke-width="1.8" aria-hidden="true">${HEART}</svg></button>
+        </div>`).join('')}</div>`;
+    }
+  }
+
+  // ---- 画面の切り替え ----
+  function setView(view) {
+    state.view = view;
+    if (view === 'liked') { state.filter = 'liked'; }
+    else if (view === 'list' && state.filter === 'liked') { state.filter = 'all'; }
+    $('#feed').hidden = view !== 'feed';
+    $('#list').hidden = view === 'feed';
+    document.querySelectorAll('[data-view]').forEach(b => b.setAttribute('aria-pressed', b.dataset.view === view));
+    if (view !== 'feed') { players.forEach((_, card) => command(card, 'pause')); renderList(); }
+  }
+
+  function toggleLike(id) {
+    const on = !liked.has(id);
+    on ? liked.add(id) : liked.delete(id);
+    store.set(LIKE_KEY, [...liked]);
+    document.querySelectorAll(`[data-like="${CSS.escape(id)}"]`).forEach(b => { b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+    updateLikeCount();
+    if (state.view !== 'feed') renderList();
+    if (on && !store.get(A2HS_KEY, false) && !matchMedia('(display-mode: standalone)').matches) $('#a2hs').hidden = false;
+  }
+
+  function updateLikeCount() { $('#likeCount').textContent = liked.size ? `(${liked.size})` : ''; }
+
+  document.addEventListener('click', e => {
+    const t = e.target.closest('button');
+    if (!t) return;
+    if (t.dataset.like) toggleLike(t.dataset.like);
+    else if (t.dataset.view) setView(t.dataset.view);
+    else if (t.dataset.filter) { state.filter = t.dataset.filter; renderList(); }
+    else if (t.dataset.sort) { state.sort = t.dataset.sort; renderList(); }
+    else if (t.dataset.layout) { state.layout = t.dataset.layout; renderList(); }
+    else if (t.dataset.watch) { setView('feed'); scrollToItem(t.dataset.watch); }
+    else if (t.id === 'a2hsLater') { store.set(A2HS_KEY, true); $('#a2hs').hidden = true; }
+    else if (t.id === 'a2hsHow') { store.set(A2HS_KEY, true); $('#a2hs').hidden = true; $('#howto').showModal(); }
+  });
+
+  load();
+})();
