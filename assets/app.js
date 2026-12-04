@@ -55,22 +55,25 @@
       </article>`).join('');
     // 1本目は画面の位置判定を待たずに、すぐ読み込み始める
     const first = feed.querySelector('.card');
-    if (first) { ensurePlayer(first, true); currentCard = first; command(first, 'play'); }
+    if (first) { currentCard = first; ensurePlayer(first); command(first, 'play'); }
     observeCards();
   }
 
   // 画面に入った動画だけ再生、外れたら一時停止
-  const players = new Map();   // card -> { iframe, ready, wantPlay }
-  let io;
+  // iPhoneは「外から再生の合図を送る」方法を受け付けないことがあるので、
+  // 再生が始まらなければ、自動再生つきでプレーヤーを読み込み直す
+  const PLAYER_Q = 'autoplay=1&muted=1&loop=1&rel=0&description=0&music_info=0';
+  const players = new Map();   // card -> { iframe, ready, wantPlay, state, timer }
+  let io, currentCard = null;
   function observeCards() {
     io?.disconnect();
     io = new IntersectionObserver(entries => {
       entries.forEach(en => {
         const card = en.target;
         if (en.isIntersecting && en.intersectionRatio >= 0.6) {
-          ensurePlayer(card, true);
-          ensurePlayer(card.nextElementSibling, false);   // 次の動画も先に読み込んでおく
           currentCard = card;
+          ensurePlayer(card);
+          ensurePlayer(card.nextElementSibling);   // 次の動画も先に読み込んでおく（裏では止めておく）
           command(card, 'play');
         } else {
           command(card, 'pause');
@@ -80,40 +83,51 @@
     document.querySelectorAll('.card').forEach(c => io.observe(c));
   }
 
-  // 自動再生はブラウザの決まりで「音なし」のときだけ許される。音は動画の音量ボタンで出せる
-  function ensurePlayer(card, autoplay) {
-    if (!card || players.has(card)) return;
+  function playerSrc(id, bust) {
+    return `https://www.tiktok.com/player/v1/${encodeURIComponent(id)}?${PLAYER_Q}${bust ? '&_=' + Date.now() : ''}`;
+  }
+
+  function ensurePlayer(card) {
+    if (!card || !card.classList.contains('card') || players.has(card)) return;
     const box = card.querySelector('.player-box');
-    const id = box.dataset.video;
     const iframe = document.createElement('iframe');
-    iframe.src = `https://www.tiktok.com/player/v1/${encodeURIComponent(id)}?autoplay=${autoplay ? 1 : 0}&muted=1&loop=1&rel=0&description=0&music_info=0`;
+    iframe.src = playerSrc(box.dataset.video);
     iframe.title = 'TikTokの動画';
     iframe.allow = 'autoplay; fullscreen';
     box.replaceChildren(iframe);
-    players.set(card, { iframe, ready: false, wantPlay: false });
+    players.set(card, { iframe, ready: false, wantPlay: false, state: null, timer: 0, reloaded: false });
+  }
+
+  function send(pl, type, value = null) {
+    pl.iframe.contentWindow?.postMessage({ 'x-tiktok-player': true, type, value }, '*');
   }
 
   function command(card, type) {
     const pl = players.get(card);
     if (!pl) return;
-    if (type === 'play') pl.wantPlay = true;
-    if (type === 'pause') pl.wantPlay = false;
+    pl.wantPlay = type === 'play';
+    clearTimeout(pl.timer);
     if (!pl.ready) return;
-    if (type === 'play') send(pl, 'mute');   // 音なしにしてから再生すると自動再生が止められにくい
-    send(pl, type);
-  }
-
-  function send(pl, type) {
-    pl.iframe.contentWindow?.postMessage({ 'x-tiktok-player': true, type, value: null }, '*');
+    if (type === 'play') {
+      send(pl, 'mute'); send(pl, 'play');
+      // 1.5秒たっても再生が始まらなければ、自動再生つきで読み込み直す
+      pl.timer = setTimeout(() => {
+        if (pl.wantPlay && pl.state !== 1 && !pl.reloaded) {
+          pl.reloaded = true; pl.ready = false;
+          pl.iframe.src = playerSrc(card.querySelector('.player-box').dataset.video, true);
+        }
+      }, 1500);
+    } else {
+      send(pl, 'pause');
+    }
   }
 
   // iPhoneは、ページに1回触れるまで自動再生させてくれないことがある（低電力モードなど）。
   // どこかに触れた最初の1回で、いま見えている動画を再生する
-  let currentCard = null;
-  const kick = () => { if (currentCard) command(currentCard, 'play'); };
+  const kick = () => { if (currentCard && state.view === 'feed') { const pl = players.get(currentCard); if (pl) pl.reloaded = false; command(currentCard, 'play'); } };
   ['touchend', 'click', 'keydown'].forEach(ev => window.addEventListener(ev, kick, { once: true, passive: true }));
 
-  // プレーヤーからの合図（準備完了・エラー）
+  // プレーヤーからの合図（準備完了・再生状態・エラー）
   window.addEventListener('message', e => {
     if (!/tiktok\.com$/.test(new URL(e.origin || 'http://x').hostname)) return;
     let d = e.data;
@@ -125,8 +139,9 @@
         pl.ready = true;
         command(card, pl.wantPlay ? 'play' : 'pause');
       }
-      if (d.type === 'onPlayerError' && d.value && d.value.errorCode === 3002 && pl.wantPlay && (pl.retry = (pl.retry || 0) + 1) <= 3) {
-        setTimeout(() => command(card, 'play'), 300);   // 自動再生を止められたら、音なしでもう一度
+      if (d.type === 'onStateChange') {
+        pl.state = d.value;
+        if (d.value === 1 && !pl.wantPlay) send(pl, 'pause');   // 裏で勝手に流れたら止める
       }
       if (d.type === 'onPlayerError' && d.value && d.value.errorCode === 1001) {
         removeItem(card.dataset.id);   // 削除・非公開になった動画は隠す
@@ -181,16 +196,18 @@
     if (state.layout === 'grid') {
       body.innerHTML = `<div class="grid">${list.map(p => `
         <button type="button" class="tile" data-watch="${esc(p.id)}" aria-label="${esc(p.name)}の動画を見る">
-          <img class="thumb" src="/api/thumb/${encodeURIComponent(p.videoId)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" data-vid="${esc(p.videoId)}" data-url="${esc(p.tiktokUrl)}" onerror="window.__thumbFallback&&window.__thumbFallback(this)">
+          <span class="tile-media" data-preview="${esc(p.videoId)}"></span>
+          
           <svg class="play" width="16" height="16" viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M7 4v16l13-8z"/></svg>
           ${liked.has(p.id) ? `<svg class="liked" width="16" height="16" viewBox="0 0 24 24" fill="#E8453C" aria-hidden="true">${HEART}</svg>` : ''}
-          <span class="t-plan">${esc(p.plan)}</span><span class="t-rent">${man(p.rent)}</span><span class="t-st">${esc(stationText(p))}</span>
+          <span class="tile-info"><span class="t-plan">${esc(p.plan)}</span><span class="t-rent">${man(p.rent)}</span><span class="t-st">${esc(stationText(p))}</span></span>
         </button>`).join('')}</div>`;
+      observePreviews();
     } else {
       body.innerHTML = `<div class="rows">${list.map(p => `
         <div class="row">
           <button type="button" class="row-main" data-watch="${esc(p.id)}">
-            <span class="row-thumb"><img class="thumb" src="/api/thumb/${encodeURIComponent(p.videoId)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" data-vid="${esc(p.videoId)}" data-url="${esc(p.tiktokUrl)}" onerror="window.__thumbFallback&&window.__thumbFallback(this)">${esc(p.plan)}<small>▶ 動画</small></span>
+            <span class="row-thumb">${esc(p.plan)}<small>▶ 動画</small></span>
             <span class="row-text"><b>${esc(p.name)}</b><strong>${man(p.rent)}</strong><span>${esc(stationText(p))}</span><small>当サイト調べ · ${esc(p.checkedAt)}時点</small></span>
           </button>
           <button type="button" class="icon-btn like${liked.has(p.id) ? ' on' : ''}" aria-label="いいね" aria-pressed="${liked.has(p.id)}" data-like="${esc(p.id)}"><svg width="20" height="20" viewBox="0 0 24 24" stroke-width="1.8" aria-hidden="true">${HEART}</svg></button>
@@ -198,24 +215,31 @@
     }
   }
 
-  // サイトのサーバー経由でサムネイルが取れなかったときは、見ている人のブラウザから
-  // TikTok公式の埋め込みAPIに直接たずねる（取れなければ画像なしのまま）
-  const thumbMemo = new Map();
-  window.__thumbFallback = async img => {
-    if (img.dataset.tried) { img.remove(); return; }
-    img.dataset.tried = '1';
-    const url = img.dataset.url;
-    if (!url) { img.remove(); return; }
-    try {
-      let t = thumbMemo.get(url);
-      if (!t) {
-        const r = await fetch('https://www.tiktok.com/oembed?url=' + encodeURIComponent(url));
-        t = (await r.json()).thumbnail_url;
-        if (t) thumbMemo.set(url, t);
-      }
-      if (t && /^https:\/\//.test(t)) img.src = t; else img.remove();
-    } catch (_) { img.remove(); }
-  };
+  // 一覧の小さなプレビュー：画面に入ったマスだけ、音なしで動画を流す（画面から外れたら消して軽くする）
+  const PREVIEW_Q = 'autoplay=1&muted=1&loop=1&controls=0&progress_bar=0&play_button=0&volume_control=0&fullscreen_button=0&timestamp=0&music_info=0&description=0&rel=0&native_context_menu=0&closed_caption=0';
+  let pio;
+  function observePreviews() {
+    pio?.disconnect();
+    pio = new IntersectionObserver(entries => {
+      entries.forEach(en => {
+        const box = en.target;
+        if (en.isIntersecting) {
+          if (!box.firstChild) {
+            const f = document.createElement('iframe');
+            f.src = `https://www.tiktok.com/player/v1/${encodeURIComponent(box.dataset.preview)}?${PREVIEW_Q}`;
+            f.title = 'TikTokの動画のプレビュー';
+            f.allow = 'autoplay';
+            f.tabIndex = -1;
+            box.appendChild(f);
+          }
+        } else {
+          box.replaceChildren();
+        }
+      });
+    }, { rootMargin: '150px 0px' });
+    document.querySelectorAll('[data-preview]').forEach(b => pio.observe(b));
+  }
+  function clearPreviews() { pio?.disconnect(); document.querySelectorAll('[data-preview]').forEach(b => b.replaceChildren()); }
 
   // ---- 画面の切り替え ----
   function setView(view) {
@@ -226,6 +250,7 @@
     $('#list').hidden = view === 'feed';
     document.querySelectorAll('[data-view]').forEach(b => b.setAttribute('aria-pressed', b.dataset.view === view));
     if (view !== 'feed') { players.forEach((_, card) => command(card, 'pause')); renderList(); }
+    else { clearPreviews(); if (currentCard) command(currentCard, 'play'); }
   }
 
   function toggleLike(id) {
