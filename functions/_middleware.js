@@ -7,6 +7,9 @@ export async function onRequest(context) {
   const { request, next, env } = context;
   const url = new URL(request.url);
 
+  // Apps Script の自動更新（合言葉はこの中で確認する）
+  if (url.pathname === '/api/gs') return next();
+
   // 作業用のファイルはサイトには出さない
   if (url.pathname.startsWith('/tools/') || url.pathname === '/README.md') {
     return new Response('Not found', { status: 404 });
