@@ -7,6 +7,9 @@
  *    ・2回続けて見られない動画 → 動画の状態「見られない」（サイトから自動で消える）
  *    1回だけの失敗は一時的なエラーのこともあるので「見られない？」にして、次の確認で確定する
  *
+ * 3. 同じタイミングで、出典1（SUUMO・HOME'Sの部屋のページ）を開いて、募集中かを確認する
+ *    ・掲載中 / 掲載終了 / ページが見つからない / 確認できず を「掲載ページの状態」列に書く
+ *
  * 最初に1回だけ「はじめに実行」を実行する。
  */
 
@@ -17,6 +20,14 @@ const HEADER_CHECKED = '動画の確認日時';
 const STATE_OK = 'OK';
 const STATE_MAYBE = '見られない？';
 const STATE_GONE = '見られない';
+const HEADER_SOURCE = '出典1';             // この文字で始まる見出しの列（SUUMO・HOME'Sの部屋のページ）
+const HEADER_LISTING = '掲載ページの状態';
+const HEADER_LISTING_CHECKED = '掲載ページの確認日時';
+const HEADER_LAST_CONFIRMED = '募集状況の最終確認日';
+const LISTING_LIVE = '掲載中';
+const LISTING_ENDED = '掲載終了';
+const LISTING_NOT_FOUND = 'ページが見つからない';
+const LISTING_UNKNOWN = '確認できず';
 
 /** 最初に1回だけ実行：自動の仕組みを設定して、すぐに1回確認する */
 function はじめに実行() {
@@ -30,7 +41,7 @@ function はじめに実行() {
 function onOpen() {
   SpreadsheetApp.getUi()
     .createMenu('家賃いくら？')
-    .addItem('動画を今すぐ確認', 'checkVideos')
+    .addItem('動画と掲載ページを今すぐ確認', 'checkVideos')
     .addToUi();
 }
 
@@ -82,6 +93,82 @@ function checkVideos() {
 
   if (urlChanged) urlRange.setValues(urls);
   sheet.getRange(2, cols.state, rows, 2).setValues(results);
+
+  checkListings(sheet, rows, now);
+}
+
+/**
+ * 出典1（SUUMO・HOME'Sの部屋のページ）がまだ募集中かを確かめる
+ *   掲載中              → ページがあり、賃料が載っている（募集状況の最終確認日も今日にする）
+ *   掲載終了            → ページはあるが「掲載が終了しました」などと出ている
+ *   ページが見つからない → 404など、ページ自体がない
+ *   確認できず          → サイト側に弾かれた等で判定できない（自分で開いて確かめる）
+ */
+function checkListings(sheet, rows, now) {
+  const header = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0].map(String);
+  const src = header.findIndex(h => h.startsWith(HEADER_SOURCE)) + 1;
+  const st = header.indexOf(HEADER_LISTING) + 1;
+  const lastConfirmed = header.indexOf(HEADER_LAST_CONFIRMED) + 1;
+  if (!src || !st || header[st] !== HEADER_LISTING_CHECKED) return;   // 列がまだ無いシートでは何もしない
+
+  const sources = sheet.getRange(2, src, rows, 1).getValues();
+  const out = sheet.getRange(2, st, rows, 2).getValues();
+  const confirmed = lastConfirmed ? sheet.getRange(2, lastConfirmed, rows, 1).getValues() : null;
+
+  for (let i = 0; i < rows; i++) {
+    const url = String(sources[i][0]).trim();
+    if (!url) { out[i][0] = ''; out[i][1] = ''; continue; }
+    if (!/^https?:\/\/([a-z0-9-]+\.)*(suumo\.jp|homes\.co\.jp)\//i.test(url)) {
+      out[i][0] = 'SUUMO/HOME\'Sではない'; out[i][1] = now; continue;
+    }
+    const result = checkListingPage(url);
+    if (result) {
+      out[i][0] = result;
+      if (result === LISTING_LIVE && confirmed) confirmed[i][0] = now;
+    } else if (!out[i][0]) {
+      out[i][0] = LISTING_UNKNOWN;
+    }
+    out[i][1] = now;
+    Utilities.sleep(1500);                 // 掲載サイトに負担をかけないよう間を空ける
+  }
+
+  sheet.getRange(2, st, rows, 2).setValues(out);
+  if (confirmed) sheet.getRange(2, lastConfirmed, rows, 1).setValues(confirmed);
+}
+
+/** 1ページを開いて判定する。判定できないときは null */
+function checkListingPage(url) {
+  const ended = /掲載(が|を)?終了|掲載期間が終了|公開(が|を)終了|お探しの(物件|お部屋|ページ)は見つかりません|ページが見つかりません|ご指定の物件は存在しません|この物件は現在掲載されていません/;
+  try {
+    let next = url;
+    for (let hop = 0; hop < 4; hop++) {
+      const res = UrlFetchApp.fetch(next, {
+        followRedirects: false,
+        muteHttpExceptions: true,
+        headers: { 'Accept-Language': 'ja' },
+      });
+      const code = res.getResponseCode();
+      if (code === 404 || code === 410) return LISTING_NOT_FOUND;
+      if (code >= 300 && code < 400) {
+        const h = res.getAllHeaders();
+        let loc = h.Location || h.location;
+        if (Array.isArray(loc)) loc = loc[0];
+        if (!loc) return null;
+        next = /^https?:/.test(loc) ? loc : next.match(/^https?:\/\/[^/]+/)[0] + (loc.startsWith('/') ? loc : '/' + loc);
+        continue;                          // 転送先でもう一度判定
+      }
+      if (code !== 200) return null;       // 403・429・5xxは判定しない
+      const html = res.getContentText('UTF-8');
+      if (ended.test(html)) return LISTING_ENDED;
+      if (/賃料|家賃/.test(html) && /万円/.test(html)) {
+        // 部屋のページから一覧やトップに転送された場合は終了扱い
+        const isRoomPage = /\/(bc_|jnc_)|\/chintai\/(room|b-)/.test(next);
+        return next === url || isRoomPage ? LISTING_LIVE : LISTING_ENDED;
+      }
+      return null;
+    }
+  } catch (e) { /* 判定できず */ }
+  return null;
 }
 
 /** 見出しから列の位置を探す */
