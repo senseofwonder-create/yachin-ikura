@@ -236,6 +236,7 @@ const CHECK_PAGE_URL = 'https://yachin-ikura.pages.dev/check';
 
 function doGet(e) {
   const p = (e && e.parameter) || {};
+  if (p.action === 'add') return addUrl_(String(p.url || ''));
   const row = parseInt(p.row, 10);
   const action = p.action;
   if (!row || row < 2 || (action !== 'ok' && action !== 'ng')) {
@@ -273,13 +274,41 @@ function doGet(e) {
   }
 }
 
-function resultPage_(message, ok) {
+/** 「家賃いくら？に追加」：TikTokのURLをA列の空いている行に追加する（重複は追加しない） */
+function addUrl_(raw) {
+  const m = raw.match(/https?:\/\/[^\s]*tiktok\.com\/[^\s]*/);
+  if (!m) return resultPage_('TikTokのURLが見つかりませんでした。TikTokの「リンクをコピー」で取ったURLを使ってください。', false, true);
+  const url = toLongUrl(m[0]) || m[0];
+  const id = (url.match(/\/video\/(\d+)/) || [])[1] || '';
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const sheet = SpreadsheetApp.openById(SPREADSHEET_ID).getSheetByName(SHEET_NAME);
+    const cols = findColumns(sheet);
+    const header = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0].map(String);
+    const addedCol = header.indexOf('追加日') + 1;
+    const values = sheet.getRange(2, cols.url, Math.max(sheet.getMaxRows() - 1, 1), 1).getValues().map(r => String(r[0]).trim());
+    const dup = values.findIndex(v => v && (v === url || (id && v.indexOf('/video/' + id) >= 0)));
+    if (dup >= 0) return resultPage_(`この動画はもう入っています（${dup + 2}行目）。`, true, true);
+    let empty = values.findIndex(v => !v);
+    if (empty < 0) { sheet.appendRow(['']); empty = values.length; }
+    const row = empty + 2;
+    sheet.getRange(row, cols.url).setValue(url);
+    if (addedCol) sheet.getRange(row, addedCol).setValue(Utilities.formatDate(new Date(), 'Asia/Tokyo', 'yyyy/MM/dd'));
+    return resultPage_(`${row}行目に追加しました。`, true, true);
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function resultPage_(message, ok, fromAdd) {
   const safe = String(message).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const html = `<!doctype html><html><head><base target="_top"><meta name="viewport" content="width=device-width,initial-scale=1">
 <style>body{margin:0;background:#000;color:#fff;font:17px/1.6 -apple-system,"Hiragino Sans",sans-serif;padding:32px 20px;text-align:center}
 p{margin:0 0 24px}.mark{font-size:44px;margin-bottom:8px;color:${ok ? '#7be08f' : '#ff8a80'}}
 a{display:block;background:#E8453C;color:#fff;text-decoration:none;font-weight:700;border-radius:12px;padding:16px}</style></head>
-<body><div class="mark">${ok ? '✓' : '!'}</div><p>${safe}</p><a href="${CHECK_PAGE_URL}">確認ページに戻る</a>
-<script>setTimeout(function(){ try { window.top.location.href = ${JSON.stringify(CHECK_PAGE_URL)}; } catch (e) {} }, 1200);</script></body></html>`;
+<body><div class="mark">${ok ? '✓' : '!'}</div><p>${safe}</p>${fromAdd
+    ? '<p style="font-size:14px;color:#aaa">左上の「◀TikTok」でTikTokに戻れます。</p>'
+    : `<a href="${CHECK_PAGE_URL}">確認ページに戻る</a><script>setTimeout(function(){ try { window.top.location.href = ${JSON.stringify(CHECK_PAGE_URL)}; } catch (e) {} }, 1200);</script>`}</body></html>`;
   return HtmlService.createHtmlOutput(html).setTitle('家賃いくら？ 確認').addMetaTag('viewport', 'width=device-width, initial-scale=1');
 }

@@ -95,7 +95,7 @@ details{background:#0d0d0d;border:1px solid var(--line);border-radius:10px;paddi
 @media(min-width:760px){.c{grid-template-columns:340px 1fr}.v iframe{max-height:none}}
 </style></head><body>
 <header><h1>確認ページ <span>（Ryuさん専用）</span></h1>
-<nav>${tab('todo', 'まだ確認していない')}${tab('done', '確認済み')}${tab('all', 'すべて')}</nav></header>
+<nav>${tab('todo', 'まだ確認していない')}${tab('done', '確認済み')}${tab('all', 'すべて')}<a href="/add" style="border-color:#E8453C;color:#ff8a80">＋ 動画を追加</a></nav></header>
 <main>${error ? `<p class="err">${esc(error)}</p>` : cards || '<p class="empty">ここに表示する物件はありません。</p>'}</main>
 </body></html>`;
   return new Response(html, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow' } });
