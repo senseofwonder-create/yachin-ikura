@@ -36,7 +36,7 @@ export async function onRequestGet({ params, request }) {
   <section class="b-video">
     <div class="b-videohead"><span>TikTokの投稿 · ${esc(p.creator)}</span><a href="${esc(p.tiktokUrl)}" target="_blank" rel="noopener">元の投稿を見る</a></div>
     <div class="player-box" id="playerBox">
-      <iframe src="https://www.tiktok.com/player/v1/${esc(p.videoId)}?rel=0&amp;description=0&amp;music_info=0" title="TikTokの動画：${esc(p.name)}" allow="fullscreen; autoplay" loading="lazy"></iframe>
+      <iframe src="https://www.tiktok.com/player/v1/${esc(p.videoId)}?autoplay=1&amp;muted=1&amp;loop=1&amp;rel=0&amp;description=0&amp;music_info=0" title="TikTokの動画：${esc(p.name)}" allow="fullscreen; autoplay"></iframe>
     </div>
   </section>
 
@@ -59,9 +59,14 @@ export async function onRequestGet({ params, request }) {
 
   <script>
     (function () {
-      var box = document.getElementById('playerBox');
+      var box = document.getElementById('playerBox'), frame = box.querySelector('iframe'), retry = 0;
+      function send(type) { frame && frame.contentWindow && frame.contentWindow.postMessage({ 'x-tiktok-player': true, type: type, value: null }, '*'); }
+      function play() { send('mute'); send('play'); }   // 自動再生は音なしのときだけ許される
       window.addEventListener('message', function (e) {
+        if (!frame || e.source !== frame.contentWindow) return;
         var d = e.data; if (typeof d === 'string') { try { d = JSON.parse(d); } catch (_) { return; } }
+        if (d && d.type === 'onPlayerReady') play();
+        if (d && d.type === 'onPlayerError' && d.value && d.value.errorCode === 3002 && retry++ < 3) setTimeout(play, 300);
         if (d && d.type === 'onPlayerError' && d.value && d.value.errorCode === 1001) {
           box.innerHTML = '<p class="gone">この動画は見られなくなりました</p>';
         }

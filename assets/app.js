@@ -65,8 +65,8 @@
       entries.forEach(en => {
         const card = en.target;
         if (en.isIntersecting && en.intersectionRatio >= 0.6) {
-          ensurePlayer(card);
-          ensurePlayer(card.nextElementSibling);   // 次の動画も先に読み込んでおく
+          ensurePlayer(card, true);
+          ensurePlayer(card.nextElementSibling, false);   // 次の動画も先に読み込んでおく
           command(card, 'play');
         } else {
           command(card, 'pause');
@@ -76,12 +76,13 @@
     document.querySelectorAll('.card').forEach(c => io.observe(c));
   }
 
-  function ensurePlayer(card) {
+  // 自動再生はブラウザの決まりで「音なし」のときだけ許される。音は動画の音量ボタンで出せる
+  function ensurePlayer(card, autoplay) {
     if (!card || players.has(card)) return;
     const box = card.querySelector('.player-box');
     const id = box.dataset.video;
     const iframe = document.createElement('iframe');
-    iframe.src = `https://www.tiktok.com/player/v1/${encodeURIComponent(id)}?muted=1&loop=1&rel=0&description=0&music_info=0`;
+    iframe.src = `https://www.tiktok.com/player/v1/${encodeURIComponent(id)}?autoplay=${autoplay ? 1 : 0}&muted=1&loop=1&rel=0&description=0&music_info=0`;
     iframe.title = 'TikTokの動画';
     iframe.allow = 'autoplay; fullscreen';
     box.replaceChildren(iframe);
@@ -93,7 +94,13 @@
     if (!pl) return;
     if (type === 'play') pl.wantPlay = true;
     if (type === 'pause') pl.wantPlay = false;
-    if (pl.ready) pl.iframe.contentWindow?.postMessage({ 'x-tiktok-player': true, type, value: null }, '*');
+    if (!pl.ready) return;
+    if (type === 'play') send(pl, 'mute');   // 音なしにしてから再生すると自動再生が止められにくい
+    send(pl, type);
+  }
+
+  function send(pl, type) {
+    pl.iframe.contentWindow?.postMessage({ 'x-tiktok-player': true, type, value: null }, '*');
   }
 
   // プレーヤーからの合図（準備完了・エラー）
@@ -106,7 +113,10 @@
       if (pl.iframe.contentWindow !== e.source) continue;
       if (d.type === 'onPlayerReady') {
         pl.ready = true;
-        if (pl.wantPlay) command(card, 'play');
+        command(card, pl.wantPlay ? 'play' : 'pause');
+      }
+      if (d.type === 'onPlayerError' && d.value && d.value.errorCode === 3002 && pl.wantPlay && (pl.retry = (pl.retry || 0) + 1) <= 3) {
+        setTimeout(() => command(card, 'play'), 300);   // 自動再生を止められたら、音なしでもう一度
       }
       if (d.type === 'onPlayerError' && d.value && d.value.errorCode === 1001) {
         removeItem(card.dataset.id);   // 削除・非公開になった動画は隠す
