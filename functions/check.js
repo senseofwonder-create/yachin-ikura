@@ -51,6 +51,10 @@ export async function onRequestGet({ request }) {
       </dl>
       <details open><summary>動画と合っている理由</summary><p>${esc(r.evidence || '—')}</p></details>
       ${r.memo ? `<p class="memo">${esc(r.memo)}</p>` : ''}
+      ${CONFIG.CHECK_WEBAPP_URL && !checked(r) ? `<div class="judge">
+        <a class="btn ok" href="${esc(CONFIG.CHECK_WEBAPP_URL)}?action=ok&amp;row=${encodeURIComponent(r.row)}">OK（サイトに出す）</a>
+        <a class="btn ng" href="${esc(CONFIG.CHECK_WEBAPP_URL)}?action=ng&amp;row=${encodeURIComponent(r.row)}" onclick="return confirm('動画と違う、で調べ直しに回しますか？')">違う</a>
+      </div>` : ''}
       <div class="btns">
         ${r.source_url ? `<a class="btn main" href="${esc(r.source_url)}" target="_blank" rel="noopener">${esc(portal(r.source_url))}で見る</a>` : ''}
         ${r.source_url2 ? `<a class="btn" href="${esc(r.source_url2)}" target="_blank" rel="noopener">${esc(portal(r.source_url2))}で見る</a>` : ''}
@@ -86,6 +90,7 @@ dl{margin:0 0 10px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));ga
 details{background:#0d0d0d;border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin-bottom:8px}summary{font-size:13px;color:var(--sub);cursor:pointer}details p{margin:6px 0 0;font-size:13px;color:#ddd}
 .memo{font-size:12px;color:var(--sub);margin:0 0 10px}
 .btns{display:flex;flex-wrap:wrap;gap:8px}.btn{flex:1 1 140px;text-align:center;min-height:44px;display:flex;align-items:center;justify-content:center;border-radius:10px;border:1px solid #444;color:#fff;text-decoration:none;font-weight:700;font-size:14px;padding:0 10px}.btn.main{background:var(--a);border-color:var(--a)}
+.judge{display:flex;gap:8px;margin-bottom:8px}.judge .ok{flex:3;background:#1f8f4a;border-color:#1f8f4a;font-size:16px;min-height:52px}.judge .ng{flex:1;border-color:#7a2a2a;color:#ff8a80;min-height:52px}
 .empty,.err{color:var(--sub);text-align:center;padding:40px 10px}.err{color:#ff8a80}
 @media(min-width:760px){.c{grid-template-columns:340px 1fr}.v iframe{max-height:none}}
 </style></head><body>

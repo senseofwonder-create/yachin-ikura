@@ -7,6 +7,9 @@ export const CONFIG = {
   SHEET_ID: '1G94Mw0RNNZ9VV5q-PRPlaCBVl1vE0Mtw04NSIc6rsSc',
   SHEET_LIST_GID: 1303637760,      // 「物件リスト」タブ
   CHECK_GID: 557000,               // 「確認用」タブ（ウェブに公開しておく）
+  // 確認ページの「OK」「違う」ボタンの送り先（Apps Scriptをウェブアプリとしてデプロイしたときのアドレス）
+  // アクセスできるのはRyuさん本人だけの設定なので、ここに書いても他の人は使えない
+  CHECK_WEBAPP_URL: '',
 
   // false のあいだは、一般の人には準備中ページを見せ、検索にも載せない
   // 20件そろって本公開するときに true にする

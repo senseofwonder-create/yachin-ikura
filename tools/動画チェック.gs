@@ -225,3 +225,61 @@ function isVideoAvailable(url) {
     return null;
   }
 }
+
+/* ───────────────────────────────────────────────────────────
+ * 確認ページの「OK」「違う」ボタン用（ウェブアプリとしてデプロイして使う）
+ *   デプロイの設定：次のユーザーとして実行＝自分／アクセスできるユーザー＝自分のみ
+ *   → Ryuさん本人がGoogleにログインしているときだけ動く
+ * ─────────────────────────────────────────────────────────── */
+const SPREADSHEET_ID = '1G94Mw0RNNZ9VV5q-PRPlaCBVl1vE0Mtw04NSIc6rsSc';
+const CHECK_PAGE_URL = 'https://yachin-ikura.pages.dev/check';
+
+function doGet(e) {
+  const p = (e && e.parameter) || {};
+  const row = parseInt(p.row, 10);
+  const action = p.action;
+  if (!row || row < 2 || (action !== 'ok' && action !== 'ng')) {
+    return resultPage_('うまく受け取れませんでした。確認ページからもう一度押してください。', false);
+  }
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const sheet = SpreadsheetApp.openById(SPREADSHEET_ID).getSheetByName(SHEET_NAME);
+    const header = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0].map(String);
+    const col = name => header.findIndex(h => h.startsWith(name)) + 1;
+    const set = (name, value) => { const c = col(name); if (c) sheet.getRange(row, c).setValue(value); };
+    const get = name => { const c = col(name); return c ? sheet.getRange(row, c).getValue() : ''; };
+    const name = get('建物名') || '（建物名なし）';
+    const today = Utilities.formatDate(new Date(), 'Asia/Tokyo', 'yyyy/MM/dd');
+
+    if (action === 'ok') {
+      set('Ryu確認', true);
+      set('サイトに表示', true);
+      set('ステータス', '公開中');
+      if (!get('確認日')) set('確認日', today);
+      if (!get('公開日')) set('公開日', today);
+      return resultPage_(`${row}行目「${name}」をOKにしました。サイトに表示されます（反映まで数分）。`, true);
+    }
+    // 違う：AIに調べ直してもらう
+    set('Ryu確認', false);
+    set('サイトに表示', false);
+    set('ステータス', '未調査');
+    set('担当', '');
+    set('着手日時', '');
+    set('備考', `【再調査】Ryuさんが「動画と違う」と判断（${today}）。${get('備考') || ''}`);
+    return resultPage_(`${row}行目「${name}」を「違う」にしました。調べ直しに回します。`, true);
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function resultPage_(message, ok) {
+  const safe = String(message).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const html = `<!doctype html><html><head><base target="_top"><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>body{margin:0;background:#000;color:#fff;font:17px/1.6 -apple-system,"Hiragino Sans",sans-serif;padding:32px 20px;text-align:center}
+p{margin:0 0 24px}.mark{font-size:44px;margin-bottom:8px;color:${ok ? '#7be08f' : '#ff8a80'}}
+a{display:block;background:#E8453C;color:#fff;text-decoration:none;font-weight:700;border-radius:12px;padding:16px}</style></head>
+<body><div class="mark">${ok ? '✓' : '!'}</div><p>${safe}</p><a href="${CHECK_PAGE_URL}">確認ページに戻る</a>
+<script>setTimeout(function(){ try { window.top.location.href = ${JSON.stringify(CHECK_PAGE_URL)}; } catch (e) {} }, 1200);</script></body></html>`;
+  return HtmlService.createHtmlOutput(html).setTitle('家賃いくら？ 確認').addMetaTag('viewport', 'width=device-width, initial-scale=1');
+}
