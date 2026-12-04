@@ -7,7 +7,7 @@
  *    ・2回続けて見られない動画 → 動画の状態「見られない」（サイトから自動で消える）
  *    1回だけの失敗は一時的なエラーのこともあるので「見られない？」にして、次の確認で確定する
  *
- * 3. 同じタイミングで、出典1（SUUMO・HOME'Sの部屋のページ）を開いて、募集中かを確認する
+ * 3. 同じタイミングで、出典1（SUUMO・HOME'Sなど賃貸ポータルの部屋のページ）を開いて、募集中かを確認する
  *    ・掲載中 / 掲載終了 / ページが見つからない / 確認できず を「掲載ページの状態」列に書く
  *
  * 最初に1回だけ「はじめに実行」を実行する。
@@ -20,7 +20,7 @@ const HEADER_CHECKED = '動画の確認日時';
 const STATE_OK = 'OK';
 const STATE_MAYBE = '見られない？';
 const STATE_GONE = '見られない';
-const HEADER_SOURCE = '出典1';             // この文字で始まる見出しの列（SUUMO・HOME'Sの部屋のページ）
+const HEADER_SOURCE = '出典1';             // この文字で始まる見出しの列（賃貸ポータルの部屋のページ）
 const HEADER_LISTING = '掲載ページの状態';
 const HEADER_LISTING_CHECKED = '掲載ページの確認日時';
 const HEADER_LAST_CONFIRMED = '募集状況の最終確認日';
@@ -28,6 +28,8 @@ const LISTING_LIVE = '掲載中';
 const LISTING_ENDED = '掲載終了';
 const LISTING_NOT_FOUND = 'ページが見つからない';
 const LISTING_UNKNOWN = '確認できず';
+// 出典1として認める賃貸ポータル（部屋の詳細ページのみ）
+const PORTALS = /^https?:\/\/([a-z0-9-]+\.)*(suumo\.jp|homes\.co\.jp|athome\.co\.jp|chintai\.net|realestate\.yahoo\.co\.jp|house\.goo\.ne\.jp|eheya\.net|apamanshop\.com|able\.co\.jp|minimini\.jp)\//i;
 
 /** 最初に1回だけ実行：自動の仕組みを設定して、すぐに1回確認する */
 function はじめに実行() {
@@ -98,7 +100,7 @@ function checkVideos() {
 }
 
 /**
- * 出典1（SUUMO・HOME'Sの部屋のページ）がまだ募集中かを確かめる
+ * 出典1（SUUMO・HOME'Sなど賃貸ポータルの部屋のページ）がまだ募集中かを確かめる
  *   掲載中              → ページがあり、賃料が載っている（募集状況の最終確認日も今日にする）
  *   掲載終了            → ページはあるが「掲載が終了しました」などと出ている
  *   ページが見つからない → 404など、ページ自体がない
@@ -118,8 +120,8 @@ function checkListings(sheet, rows, now) {
   for (let i = 0; i < rows; i++) {
     const url = String(sources[i][0]).trim();
     if (!url) { out[i][0] = ''; out[i][1] = ''; continue; }
-    if (!/^https?:\/\/([a-z0-9-]+\.)*(suumo\.jp|homes\.co\.jp)\//i.test(url)) {
-      out[i][0] = 'SUUMO/HOME\'Sではない'; out[i][1] = now; continue;
+    if (!PORTALS.test(url)) {
+      out[i][0] = '対象外のサイト'; out[i][1] = now; continue;
     }
     const result = checkListingPage(url);
     if (result) {
@@ -161,9 +163,8 @@ function checkListingPage(url) {
       const html = res.getContentText('UTF-8');
       if (ended.test(html)) return LISTING_ENDED;
       if (/賃料|家賃/.test(html) && /万円/.test(html)) {
-        // 部屋のページから一覧やトップに転送された場合は終了扱い
-        const isRoomPage = /\/(bc_|jnc_)|\/chintai\/(room|b-)/.test(next);
-        return next === url || isRoomPage ? LISTING_LIVE : LISTING_ENDED;
+        // 転送されて別のページに着いたときは、部屋のページか判断できないので「確認できず」
+        return next === url ? LISTING_LIVE : null;
       }
       return null;
     }
