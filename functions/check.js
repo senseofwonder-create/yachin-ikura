@@ -57,7 +57,8 @@ export async function onRequestGet({ request }) {
 
   const cards = list.map(r => `
   <article class="c">
-    <div class="v">${r.video_id ? `<iframe src="https://www.tiktok.com/player/v1/${esc(r.video_id)}?muted=1&amp;rel=0&amp;description=0&amp;music_info=0" allow="fullscreen" loading="lazy" title="TikTokの動画"></iframe>` : '<p class="ph">動画IDなし</p>'}</div>
+    <div class="v">${r.video_id ? `<div class="vw"><button type="button" class="fc" data-id="${esc(r.video_id)}"><span class="pl">▶</span><span>タップしてここで再生</span><small>再生できないときは下のボタンで</small></button>
+      <a class="tt" href="${esc(r.tiktok_url || 'https://www.tiktok.com/@/video/' + r.video_id)}" target="_blank" rel="noopener">TikTokで開く</a></div>` : '<p class="ph">動画IDなし</p>'}</div>
     <div class="i">
       <div class="top"><span class="row">${esc(r.row)}行目</span>${cmpBadge(r.compare)}${stateBadge(r.listing_state)}${r.adopted ? `<span class="b ok">判定：${esc(r.adopted)}</span>` : (/^true$/i.test(r.ryu_checked) ? '<span class="b ok">確認済み</span>' : '')}</div>
       ${doubt(r) ? '<p class="warnbox">見直しで「違う可能性」が見つかりました。写真を見比べて、違っていれば下の「やっぱり違う」を押してください。</p>' : ''}
@@ -100,6 +101,11 @@ main{padding:12px;display:grid;gap:14px;max-width:1100px;margin:0 auto}
 .c{background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden;display:grid;grid-template-columns:1fr}
 .v{background:#0a0a0a;display:flex;justify-content:center}
 .v iframe{width:min(340px,100%);aspect-ratio:9/16;max-height:68vh;border:0;display:block}
+.vw{width:min(340px,100%);display:flex;flex-direction:column}
+.fc{width:100%;aspect-ratio:9/16;max-height:46vh;border:0;background:#161616;color:#ddd;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;font:inherit;font-size:14px;cursor:pointer}
+.fc .pl{width:64px;height:64px;border-radius:50%;background:#E8453C;color:#fff;display:flex;align-items:center;justify-content:center;font-size:26px;padding-left:4px}.fc small{color:#888;font-size:12px}
+.vw iframe{width:100%}
+.tt{display:flex;align-items:center;justify-content:center;min-height:44px;background:#fff;color:#111;font-weight:700;text-decoration:none;font-size:14px}
 .ph{color:var(--mut);padding:40px}
 .i{padding:12px 14px 14px}
 .top{display:flex;gap:6px;flex-wrap:wrap;align-items:center;font-size:12px}.row{color:var(--mut)}
@@ -119,7 +125,7 @@ details{background:#0d0d0d;border:1px solid var(--line);border-radius:10px;paddi
 .pics{display:flex;gap:4px;overflow-x:auto;margin:0 0 8px;padding-bottom:4px;scroll-snap-type:x mandatory}.pics img{height:150px;width:auto;border-radius:6px;flex:none;scroll-snap-align:start;cursor:zoom-in;background:#222}
 .warnbox{background:#45181a;color:#ffb4ae;border-radius:10px;padding:8px 10px;font-size:13px;margin:6px 0}
 #lb{position:fixed;inset:0;background:rgba(0,0,0,.92);z-index:50;display:none;align-items:center;justify-content:center;flex-direction:column}#lb.on{display:flex}#lb img{max-width:100vw;max-height:82vh;object-fit:contain}#lb p{color:#ccc;font-size:13px;margin:8px}
-@media(min-width:760px){.c{grid-template-columns:340px 1fr}.v{position:relative;top:0}.v iframe{max-height:none;position:sticky;top:90px}.pics img{height:190px}}
+@media(min-width:760px){.fc{max-height:none}.c{grid-template-columns:340px 1fr}.v{position:relative;top:0}.v iframe{max-height:none;position:sticky;top:90px}.pics img{height:190px}}
 </style></head><body>
 <header><h1>確認ページ <span>（Ryuさん専用）</span></h1>
 <nav>${tab('todo', 'まだ判定していない')}${tab('done', '判定済み')}${tab('all', 'すべて')}<a href="/add" style="border-color:#E8453C;color:#ff8a80">＋ 動画を追加</a></nav></header>
@@ -142,6 +148,12 @@ const fill=async box=>{
       im.addEventListener('click',()=>{cur=[...box.querySelectorAll('img')].map(x=>x.src);idx=cur.indexOf(im.src);show();});box.appendChild(im);});
   }catch(e){box.innerHTML='<span class="mut">写真を取得できませんでした</span>';}
 };
+let on=null;
+const close=()=>{if(!on)return;const f=on.querySelector('iframe');if(f){const b=on._fc;f.replaceWith(b);}on=null;};
+document.querySelectorAll('.fc').forEach(b=>b.addEventListener('click',()=>{close();const w=b.parentNode;w._fc=b;
+  const f=document.createElement('iframe');f.src='https://www.tiktok.com/player/v1/'+b.dataset.id+'?autoplay=1&rel=0&description=0&music_info=0';
+  f.allow='autoplay; fullscreen';f.title='TikTokの動画';f.style.cssText='aspect-ratio:9/16;border:0;display:block;max-height:'+(innerWidth<760?'46vh':'none');
+  b.replaceWith(f);on=w;}));
 const io=new IntersectionObserver(es=>es.forEach(en=>{if(en.isIntersecting){io.unobserve(en.target);fill(en.target);}}),{rootMargin:'400px'});
 document.querySelectorAll('.pics').forEach(b=>io.observe(b));
 }</script>
