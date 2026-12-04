@@ -10,7 +10,9 @@
  * 3. 同じタイミングで、出典1（SUUMO・HOME'Sなど賃貸ポータルの部屋のページ）を開いて、募集中かを確認する
  *    ・掲載中 / 掲載終了 / ページが見つからない / 確認できず を「掲載ページの状態」列に書く
  *
- * 最初に1回だけ「はじめに実行」を実行する。
+ * ※このファイルは「本体」。Apps Script には貼らない。
+ *   Apps Script に貼った「ローダー」が、実行のたびにサイトからこの本体を読み込んで動かす。
+ *   なので、ここを直してGitHubに上げれば、Apps Script側は何もしなくても最新になる。
  */
 
 const SHEET_NAME = '物件リスト';
@@ -36,17 +38,7 @@ function はじめに実行() {
   ScriptApp.getProjectTriggers().forEach(t => ScriptApp.deleteTrigger(t));
   ScriptApp.newTrigger('checkVideos').timeBased().everyHours(6).create();
   ScriptApp.newTrigger('whenEdited').forSpreadsheet(SpreadsheetApp.getActive()).onEdit().create();
-  ScriptApp.newTrigger('autoUpdate').timeBased().everyHours(1).create();
   checkVideos();
-}
-
-/** シートを開いたときに「家賃いくら？」メニューを出す */
-function onOpen() {
-  SpreadsheetApp.getUi()
-    .createMenu('家賃いくら？')
-    .addItem('動画と掲載ページを今すぐ確認', 'checkVideos')
-    .addItem('コードを今すぐ最新にする', 'updateNow')
-    .addToUi();
 }
 
 /** URL列に貼った短いURLを、その場で長いURLに書き換える */
@@ -315,53 +307,3 @@ a{display:block;background:#E8453C;color:#fff;text-decoration:none;font-weight:7
   return HtmlService.createHtmlOutput(html).setTitle('家賃いくら？ 確認').addMetaTag('viewport', 'width=device-width, initial-scale=1');
 }
 
-
-// ───────────────────────────────────────────────
-// 自動更新：Claudeが直した最新のコードを1時間ごとに取り込み、
-// ウェブアプリ（OKボタン・動画追加）のデプロイも自動で新しくする
-// ───────────────────────────────────────────────
-const UPDATE_SOURCE_URL = 'https://yachin-ikura.pages.dev/api/gs';
-const UPDATE_KEY = 'yachin-preview';
-const WEBAPP_DEPLOYMENT_ID = 'AKfycbw-JYDcfBtoVts3iJGrToJZ3kpRGupJxtL-KWgy-XJZ9-trmTye6mwZjoHNbLt83lR_7w';
-
-/** メニュー「コードを今すぐ最新にする」 */
-function updateNow() {
-  const msg = autoUpdate(true);
-  SpreadsheetApp.getUi().alert(msg);
-}
-
-/** 1時間ごとに自動で動く。新しいコードがあれば入れ替えて、デプロイも更新する */
-function autoUpdate(force) {
-  const res = UrlFetchApp.fetch(UPDATE_SOURCE_URL, { headers: { 'X-YI-Key': UPDATE_KEY }, muteHttpExceptions: true });
-  if (res.getResponseCode() !== 200) return 'コードを取りに行けませんでした（' + res.getResponseCode() + '）';
-  const source = res.getContentText('UTF-8');
-  if (source.indexOf('function autoUpdate') < 0) return '取ってきたコードが正しくありませんでした';
-  const hash = Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, source, Utilities.Charset.UTF_8));
-  const props = PropertiesService.getScriptProperties();
-  if (force !== true && props.getProperty('codeHash') === hash) return 'すでに最新です';
-
-  const api = 'https://script.googleapis.com/v1/projects/' + ScriptApp.getScriptId();
-  const call = (method, path, body) => {
-    const r = UrlFetchApp.fetch(api + path, {
-      method: method, contentType: 'application/json', muteHttpExceptions: true,
-      headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() },
-      payload: body ? JSON.stringify(body) : undefined,
-    });
-    if (r.getResponseCode() >= 300) throw new Error(path + ' ' + r.getResponseCode() + ' ' + r.getContentText().slice(0, 300));
-    return JSON.parse(r.getContentText() || '{}');
-  };
-
-  const content = call('get', '/content');
-  const files = content.files || [];
-  let target = files.find(f => f.type === 'SERVER_JS' && f.source && f.source.indexOf('function checkVideos') >= 0);
-  if (!target) return '入れ替えるファイルが見つかりませんでした';
-  if (force !== true && target.source === source) { props.setProperty('codeHash', hash); return 'すでに最新です'; }
-  target.source = source;
-  call('put', '/content', { files: files });
-  const version = call('post', '/versions', { description: '自動更新 ' + Utilities.formatDate(new Date(), 'Asia/Tokyo', 'yyyy/MM/dd HH:mm') });
-  call('put', '/deployments/' + WEBAPP_DEPLOYMENT_ID, {
-    deploymentConfig: { scriptId: ScriptApp.getScriptId(), versionNumber: version.versionNumber, manifestFileName: 'appsscript', description: 'OKボタン・動画追加（自動更新）' },
-  });
-  props.setProperty('codeHash', hash);
-  return '最新のコードに入れ替えて、デプロイも更新しました（バージョン ' + version.versionNumber + '）';
-}
