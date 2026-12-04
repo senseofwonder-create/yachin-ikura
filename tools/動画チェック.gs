@@ -231,6 +231,7 @@ const CHECK_PAGE_URL = 'https://yachin-ikura.pages.dev/check';
 function doGet(e) {
   const p = (e && e.parameter) || {};
   if (p.action === 'add') return addUrl_(String(p.url || ''));
+  if (p.action === 'pick') return pick_(parseInt(p.row, 10), String(p.side || ''));
   const row = parseInt(p.row, 10);
   const action = p.action;
   if (!row || row < 2 || (action !== 'ok' && action !== 'ng')) {
@@ -263,6 +264,62 @@ function doGet(e) {
     set('着手日時', '');
     set('備考', `【再調査】Ryuさんが「動画と違う」と判断（${today}）。${get('備考') || ''}`);
     return resultPage_(`${row}行目「${name}」を「違う」にしました。調べ直しに回します。`, true);
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/** 確認ページの「Claudeが正しい／Museが正しい／どちらも違う」 */
+function pick_(row, side) {
+  if (!row || row < 2 || ['claude', 'muse', 'none'].indexOf(side) < 0) {
+    return resultPage_('うまく受け取れませんでした。確認ページからもう一度押してください。', false);
+  }
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const sheet = SpreadsheetApp.openById(SPREADSHEET_ID).getSheetByName(SHEET_NAME);
+    const header = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0].map(String);
+    const col = name => header.findIndex(h => h.startsWith(name)) + 1;
+    const set = (name, value) => { const c = col(name); if (c) sheet.getRange(row, c).setValue(value); };
+    const get = name => { const c = col(name); return c ? sheet.getRange(row, c).getValue() : ''; };
+    const today = Utilities.formatDate(new Date(), 'Asia/Tokyo', 'yyyy/MM/dd');
+    const bc = u => (String(u).match(/bc[=_](\d+)/) || [])[1] || String(u);
+
+    if (side === 'none') {
+      const c = `${get('Claude：物件名') || '特定できず'}${get('Claude：一番近い') ? '（' + get('Claude：一番近い') + '）' : ''}`;
+      const m = `${get('Muse：物件名') || '特定できず'}${get('Muse：一番近い') ? '（' + get('Muse：一番近い') + '）' : ''}`;
+      ['Claude：物件名', 'Claude：一番近い', 'Claude：確度', 'Claude：根拠', 'Muse：物件名', 'Muse：一番近い', 'Muse：確度', 'Muse：根拠', 'どちらが正しい'].forEach(h => set(h, ''));
+      set('Ryu確認', false);
+      set('サイトに表示', false);
+      set('ステータス', '未調査');
+      set('担当', '');
+      set('着手日時', '');
+      set('備考', `【再調査】Ryuさんが両方とも「動画と違う」と判断（${today}）。違った答え：Claude＝${c}、Muse＝${m}。${get('備考') || ''}`);
+      return resultPage_(`${row}行目を「どちらも違う」にしました。ClaudeとMuseが調べ直します。`, true);
+    }
+
+    const who = side === 'claude' ? 'Claude' : 'Muse';
+    const name = get(who + '：物件名');
+    const url = get(who + '：一番近い');
+    if (!url) return resultPage_(`${who}の答えにURLがありません。`, false);
+    set('どちらが正しい', who);
+    set('Ryu確認', true);
+    set('サイトに表示', true);
+    if (!get('確認日')) set('確認日', today);
+
+    const mainUrl = get('出典1');
+    if (mainUrl && bc(mainUrl) === bc(url) && get('家賃')) {
+      set('ステータス', '公開中');
+      if (!get('公開日')) set('公開日', today);
+      return resultPage_(`${row}行目は「${who}が正しい」にしました。「${name}」をサイトに表示します（反映まで数分）。`, true);
+    }
+    // 採用された答えと、いま入っている詳細が違う → 詳細を消して、採用されたURLから埋め直してもらう
+    ['建物名', '特定の確度', '特定の根拠', '家賃', '管理費', '敷金', '礼金', '間取り', '専有面積', '築年数', '最寄駅', '徒歩', '所在地', '出典1', '出典2', '出典の一致'].forEach(h => set(h, ''));
+    set('建物名', name);
+    set('出典1', url);
+    set('ステータス', '採用済み');
+    set('備考', `【詳細待ち】Ryuさんが${who}の答えを採用（${today}）。採用されたURLから家賃などを埋める。${get('備考') || ''}`);
+    return resultPage_(`${row}行目は「${who}が正しい」にしました。家賃などを埋めたら、自動でサイトに表示されます。`, true);
   } finally {
     lock.releaseLock();
   }

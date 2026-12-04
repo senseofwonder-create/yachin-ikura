@@ -22,7 +22,7 @@ export async function onRequestGet({ request }) {
     rows = body.map(r => Object.fromEntries(head.map((h, i) => [h.trim(), (r[i] ?? '').trim()])));
   } catch (e) { error = e.message; }
 
-  const checked = r => /^true$/i.test(r.ryu_checked);
+  const checked = r => /^true$/i.test(r.ryu_checked) || !!r.adopted;
   const counts = { todo: rows.filter(r => !checked(r)).length, done: rows.filter(checked).length, all: rows.length };
   const list = rows.filter(r => show === 'all' || (show === 'done' ? checked(r) : !checked(r)));
 
@@ -34,32 +34,48 @@ export async function onRequestGet({ request }) {
   const stateBadge = s => s ? `<span class="b ${/掲載中/.test(s) ? 'ok' : /終了|見つから/.test(s) ? 'ng' : 'warn'}">${esc(s)}</span>` : '';
   const confBadge = c => c ? `<span class="b ${c === '高' ? 'ok' : c === '中' ? 'warn' : 'ng'}">確度 ${esc(c)}</span>` : '';
 
+  const cmpBadge = c => {
+    if (!c) return '';
+    const cls = /同じ部屋|同じ建物/.test(c) ? 'ok' : /食い違い/.test(c) ? 'ng' : 'warn';
+    return `<span class="b ${cls}">${esc(c)}</span>`;
+  };
+  const side = (r, who) => {
+    const k = who === 'Claude' ? 'c' : 'm';
+    const name = r[k + '_name'], u = r[k + '_url'], conf = r[k + '_conf'], ev = r[k + '_evidence'];
+    if (!conf && !u && !name) return `<section class="ans none"><h3>${who}の答え</h3><p class="mut">まだ調べていません</p></section>`;
+    return `<section class="ans ${r.adopted === who ? 'picked' : ''}"><h3>${who}の答え${r.adopted === who ? ' <span class="b ok">採用</span>' : ''}</h3>
+      <p class="nm">${esc(name || '（物件名なし）')} ${confBadge(conf)}</p>
+      ${u ? `<a class="btn main" href="${esc(u)}" target="_blank" rel="noopener">${esc(portal(u))}で見る</a>` : '<p class="mut">URLなし</p>'}
+      ${ev ? `<details><summary>根拠</summary><p>${esc(ev)}</p></details>` : ''}
+    </section>`;
+  };
+  const hasC = r => !!(r.c_conf || r.c_url), hasM = r => !!(r.m_conf || r.m_url);
+  const app = CONFIG.CHECK_WEBAPP_URL;
+  const pick = (r, s, label, cls, confirmMsg) => `<a class="btn ${cls}" href="${esc(app)}?action=pick&amp;row=${encodeURIComponent(r.row)}&amp;side=${s}"${confirmMsg ? ` onclick="return confirm('${confirmMsg}')"` : ''}>${label}</a>`;
+
   const cards = list.map(r => `
   <article class="c">
     <div class="v">${r.video_id ? `<iframe src="https://www.tiktok.com/player/v1/${esc(r.video_id)}?muted=1&amp;rel=0&amp;description=0&amp;music_info=0" allow="fullscreen" loading="lazy" title="TikTokの動画"></iframe>` : '<p class="ph">動画IDなし</p>'}</div>
     <div class="i">
-      <div class="top"><span class="row">${esc(r.row)}行目</span>${confBadge(r.confidence)}${stateBadge(r.listing_state)}${checked(r) ? '<span class="b ok">確認済み</span>' : ''}</div>
-      <h2>${esc(r.name || '（建物名なし）')}</h2>
-      <p class="rent">${yen(r.rent)}<small>管理費 ${yen(r.fee)}</small></p>
-      <dl>
-        <div><dt>敷金/礼金</dt><dd>${months(r.deposit_months)} / ${months(r.key_money_months)}</dd></div>
-        <div><dt>間取り</dt><dd>${esc(r.plan || '—')}</dd></div>
-        <div><dt>広さ</dt><dd>${r.area_m2 ? esc(r.area_m2) + '㎡' : '—'}</dd></div>
-        <div><dt>築年数</dt><dd>${r.age_years !== '' ? esc(r.age_years) + '年' : '—'}</dd></div>
-        <div><dt>駅</dt><dd>${esc(r.station ? r.station + '駅' + (r.walk_min ? ' 徒歩' + r.walk_min + '分' : '') : '—')}</dd></div>
-        <div><dt>所在地</dt><dd>${esc(r.address || '—')}</dd></div>
-      </dl>
-      <details open><summary>動画と合っている理由</summary><p>${esc(r.evidence || '—')}</p></details>
+      <div class="top"><span class="row">${esc(r.row)}行目</span>${cmpBadge(r.compare)}${stateBadge(r.listing_state)}${r.adopted ? `<span class="b ok">判定：${esc(r.adopted)}</span>` : (/^true$/i.test(r.ryu_checked) ? '<span class="b ok">確認済み</span>' : '')}</div>
+      <div class="two">${side(r, 'Claude')}${side(r, 'Muse')}</div>
+      ${app && !checked(r) && (hasC(r) || hasM(r)) ? `<p class="q">動画に合っているのはどちら？</p><div class="judge">
+        ${hasC(r) && r.c_url ? pick(r, 'claude', 'Claudeが正しい', 'ok', '') : ''}
+        ${hasM(r) && r.m_url ? pick(r, 'muse', 'Museが正しい', 'ok2', '') : ''}
+        ${pick(r, 'none', 'どちらも違う', 'ng', 'どちらも違う、で両方に調べ直してもらいますか？')}
+      </div>${!(hasC(r) && hasM(r)) ? `<p class="mut">${hasC(r) ? 'Muse' : 'Claude'}はまだ調べていません。待ってから比べることもできます。</p>` : ''}` : ''}
+      ${r.name ? `<details class="cur"><summary>サイトに出す情報（${esc(r.name)}）</summary>
+        <p class="rent">${yen(r.rent)}<small>管理費 ${yen(r.fee)}</small></p>
+        <dl>
+          <div><dt>敷金/礼金</dt><dd>${months(r.deposit_months)} / ${months(r.key_money_months)}</dd></div>
+          <div><dt>間取り</dt><dd>${esc(r.plan || '—')}</dd></div>
+          <div><dt>広さ</dt><dd>${r.area_m2 ? esc(r.area_m2) + '㎡' : '—'}</dd></div>
+          <div><dt>築年数</dt><dd>${r.age_years !== '' ? esc(r.age_years) + '年' : '—'}</dd></div>
+          <div><dt>駅</dt><dd>${esc(r.station ? r.station + '駅' + (r.walk_min ? ' 徒歩' + r.walk_min + '分' : '') : '—')}</dd></div>
+          <div><dt>所在地</dt><dd>${esc(r.address || '—')}</dd></div>
+        </dl></details>` : ''}
       ${r.memo ? `<p class="memo">${esc(r.memo)}</p>` : ''}
-      ${CONFIG.CHECK_WEBAPP_URL && !checked(r) ? `<div class="judge">
-        <a class="btn ok" href="${esc(CONFIG.CHECK_WEBAPP_URL)}?action=ok&amp;row=${encodeURIComponent(r.row)}">OK（サイトに出す）</a>
-        <a class="btn ng" href="${esc(CONFIG.CHECK_WEBAPP_URL)}?action=ng&amp;row=${encodeURIComponent(r.row)}" onclick="return confirm('動画と違う、で調べ直しに回しますか？')">違う</a>
-      </div>` : ''}
-      <div class="btns">
-        ${r.source_url ? `<a class="btn main" href="${esc(r.source_url)}" target="_blank" rel="noopener">${esc(portal(r.source_url))}で見る</a>` : ''}
-        ${r.source_url2 ? `<a class="btn" href="${esc(r.source_url2)}" target="_blank" rel="noopener">${esc(portal(r.source_url2))}で見る</a>` : ''}
-        <a class="btn" href="${sheetLink(r.row)}" target="_blank" rel="noopener">シートのこの行を開く</a>
-      </div>
+      <div class="btns"><a class="btn" href="${sheetLink(r.row)}" target="_blank" rel="noopener">シートのこの行を開く</a></div>
     </div>
   </article>`).join('');
 
@@ -90,12 +106,15 @@ dl{margin:0 0 10px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));ga
 details{background:#0d0d0d;border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin-bottom:8px}summary{font-size:13px;color:var(--sub);cursor:pointer}details p{margin:6px 0 0;font-size:13px;color:#ddd}
 .memo{font-size:12px;color:var(--sub);margin:0 0 10px}
 .btns{display:flex;flex-wrap:wrap;gap:8px}.btn{flex:1 1 140px;text-align:center;min-height:44px;display:flex;align-items:center;justify-content:center;border-radius:10px;border:1px solid #444;color:#fff;text-decoration:none;font-weight:700;font-size:14px;padding:0 10px}.btn.main{background:var(--a);border-color:var(--a)}
-.judge{display:flex;gap:8px;margin-bottom:8px}.judge .ok{flex:3;background:#1f8f4a;border-color:#1f8f4a;font-size:16px;min-height:52px}.judge .ng{flex:1;border-color:#7a2a2a;color:#ff8a80;min-height:52px}
+.judge{display:flex;gap:8px;margin-bottom:8px;flex-wrap:wrap}.judge .btn{min-height:52px;font-size:15px}.judge .ok{background:#D97757;border-color:#D97757}.judge .ok2{background:#6B5CE7;border-color:#6B5CE7}.judge .ng{flex:0 1 120px;border-color:#7a2a2a;color:#ff8a80}
+.two{display:grid;grid-template-columns:1fr;gap:8px;margin:8px 0}.ans{border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:#0d0d0d}.ans.picked{border-color:#7be08f}.ans h3{margin:0 0 4px;font-size:13px;color:var(--sub)}.ans .nm{margin:0 0 8px;font-weight:700;font-size:16px}.ans .btn{min-height:40px}.ans details{margin:8px 0 0}
+.mut{color:var(--mut);font-size:13px;margin:4px 0}.q{margin:6px 0;font-weight:700}.cur{margin-top:8px}
+@media(min-width:900px){.two{grid-template-columns:1fr 1fr}}
 .empty,.err{color:var(--sub);text-align:center;padding:40px 10px}.err{color:#ff8a80}
 @media(min-width:760px){.c{grid-template-columns:340px 1fr}.v iframe{max-height:none}}
 </style></head><body>
 <header><h1>確認ページ <span>（Ryuさん専用）</span></h1>
-<nav>${tab('todo', 'まだ確認していない')}${tab('done', '確認済み')}${tab('all', 'すべて')}<a href="/add" style="border-color:#E8453C;color:#ff8a80">＋ 動画を追加</a></nav></header>
+<nav>${tab('todo', 'まだ判定していない')}${tab('done', '判定済み')}${tab('all', 'すべて')}<a href="/add" style="border-color:#E8453C;color:#ff8a80">＋ 動画を追加</a></nav></header>
 <main>${error ? `<p class="err">${esc(error)}</p>` : cards || '<p class="empty">ここに表示する物件はありません。</p>'}</main>
 </body></html>`;
   return new Response(html, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow' } });
