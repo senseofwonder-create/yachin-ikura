@@ -1,5 +1,5 @@
 import { CONFIG } from './_lib/config.js';
-import { parseCsv, esc } from './_lib/data.js';
+import { parseCsv, esc, isBuildingPage } from './_lib/data.js';
 
 // Ryuさん専用の確認ページ：動画と調べた情報を並べて、一目で見比べられるようにする。
 // 本公開したあとも、合言葉で入った人（yi_preview クッキー）にしか見せない。
@@ -30,7 +30,7 @@ export async function onRequestGet({ request }) {
   const months = v => (v === '' ? '—' : `${v}ヶ月`);
   const sheetLink = row => `https://docs.google.com/spreadsheets/d/${CONFIG.SHEET_ID}/edit#gid=${CONFIG.SHEET_LIST_GID}&range=F${encodeURIComponent(row)}`;
   const host = u => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch (_) { return ''; } };
-  const portal = u => ({ 'suumo.jp': 'SUUMO', 'homes.co.jp': "HOME'S", 'athome.co.jp': 'at home', 'chintai.net': 'CHINTAI' }[host(u)] || host(u) || '出典');
+  const portal = u => isBuildingPage(u) ? '建物ページ（募集終了）' : ({ 'suumo.jp': 'SUUMO', 'homes.co.jp': "HOME'S", 'athome.co.jp': 'at home', 'chintai.net': 'CHINTAI' }[host(u)] || host(u) || '出典');
   const stateBadge = s => s ? `<span class="b ${/掲載中/.test(s) ? 'ok' : /終了|見つから/.test(s) ? 'ng' : 'warn'}">${esc(s)}</span>` : '';
   const confBadge = c => c ? `<span class="b ${c === '高' ? 'ok' : c === '中' ? 'warn' : 'ng'}">確度 ${esc(c)}</span>` : '';
 

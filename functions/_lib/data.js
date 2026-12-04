@@ -69,6 +69,8 @@ function normalize(r) {
     walk: num(r.walk_min),
     address: r.address || '',
     sourceUrl: r.source_url || '',
+    // 出典が「建物のページ」＝部屋の募集はもう終わっている
+    ended: isBuildingPage(r.source_url),
     // 確認日が空なら、募集状況の確認日を使う（日付は 2026-12-04 の形にそろえる）
     checkedAt: String(r.checked_at || r.recruit_checked_at || r.published_at || '').replace(/\//g, '-'),
     publishedAt: r.published_at || '',
@@ -96,6 +98,8 @@ export async function loadProperties() {
     .sort((a, b) => String(b.publishedAt).localeCompare(String(a.publishedAt)));
 }
 
+// 部屋の募集が終わったあとに使う「建物のページ」かどうか
+export const isBuildingPage = u => /homes\.co\.jp\/archive\/|suumo\.jp\/library\/|suumo\.jp\/chintai\/jnc_\d+\/?(\?|#|$)/.test(String(u || '').trim()) && !/[?&]bc=/.test(String(u || ''));
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 export const fmtMan = n => (n == null ? '—' : `${(Math.round(n / 1000) / 10).toFixed(1).replace(/\.0$/, '')}万円`);

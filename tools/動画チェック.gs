@@ -30,6 +30,9 @@ const LISTING_LIVE = '掲載中';
 const LISTING_ENDED = '掲載終了';
 const LISTING_NOT_FOUND = 'ページが見つからない';
 const LISTING_UNKNOWN = '確認できず';
+const LISTING_BUILDING = '建物ページ（募集終了）';
+// 部屋の募集が終わったときに出典にする「建物のページ」（HOME'Sの建物アーカイブ、SUUMOライブラリー、SUUMOの建物ページ）
+const BUILDING_PAGE = /homes\.co\.jp\/archive\/|suumo\.jp\/library\/|suumo\.jp\/chintai\/jnc_\d+\/?$/;
 // 出典1として認める賃貸ポータル（部屋の詳細ページのみ）
 const PORTALS = /^https?:\/\/([a-z0-9-]+\.)*(suumo\.jp|homes\.co\.jp|athome\.co\.jp|chintai\.net|realestate\.yahoo\.co\.jp|house\.goo\.ne\.jp|eheya\.net|apamanshop\.com|able\.co\.jp|minimini\.jp)\//i;
 
@@ -116,6 +119,9 @@ function checkListings(sheet, rows, now) {
     if (!url) { out[i][0] = ''; out[i][1] = ''; continue; }
     if (!PORTALS.test(url)) {
       out[i][0] = '対象外のサイト'; out[i][1] = now; continue;
+    }
+    if (BUILDING_PAGE.test(url)) {           // 募集が終わって建物のページにした行
+      out[i][0] = LISTING_BUILDING; out[i][1] = now; continue;
     }
     const result = checkListingPage(url);
     if (result) {
