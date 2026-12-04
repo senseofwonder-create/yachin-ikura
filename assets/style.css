@@ -24,7 +24,8 @@ button { font-family: inherit; color: inherit; }
 .chip { background: #262626; color: #ddd; font-weight: 700; padding: 1px 6px; border-radius: 4px; font-size: 10px; }
 .rent-name { font-size: 14px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .rent-line { display: flex; align-items: baseline; gap: 6px; }
-.rent-line strong { font-size: 20px; font-weight: 900; }
+.rent-line strong { font-size: 20px; font-weight: 900; white-space: nowrap; flex: none; }
+.rent-line { min-width: 0; }
 .rent-line span { font-size: 11px; color: var(--sub); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .icon-btn { width: 44px; height: 44px; flex: none; border-radius: 10px; border: 1px solid #333; background: #1d1d1d; display: flex; align-items: center; justify-content: center; cursor: pointer; }
 .icon-btn svg { fill: none; stroke: #fff; }
