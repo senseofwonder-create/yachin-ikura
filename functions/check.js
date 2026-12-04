@@ -64,6 +64,7 @@ export async function onRequestGet({ request }) {
         ${hasM(r) && r.m_url ? pick(r, 'muse', 'Museが正しい', 'ok2', '') : ''}
         ${pick(r, 'none', 'どちらも違う', 'ng', 'どちらも違う、で両方に調べ直してもらいますか？')}
       </div>${!(hasC(r) && hasM(r)) ? `<p class="mut">${hasC(r) ? 'Muse' : 'Claude'}はまだ調べていません。待ってから比べることもできます。</p>` : ''}` : ''}
+      ${app && checked(r) ? `<div class="judge">${pick(r, 'none', 'やっぱり違う（サイトから外して調べ直す）', 'ng', 'サイトから外して、ClaudeとMuseに調べ直してもらいますか？')}</div>` : ''}
       ${r.name ? `<details class="cur"><summary>サイトに出す情報（${esc(r.name)}）</summary>
         <p class="rent">${yen(r.rent)}<small>管理費 ${yen(r.fee)}</small></p>
         <dl>
@@ -106,7 +107,7 @@ dl{margin:0 0 10px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));ga
 details{background:#0d0d0d;border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin-bottom:8px}summary{font-size:13px;color:var(--sub);cursor:pointer}details p{margin:6px 0 0;font-size:13px;color:#ddd}
 .memo{font-size:12px;color:var(--sub);margin:0 0 10px}
 .btns{display:flex;flex-wrap:wrap;gap:8px}.btn{flex:1 1 140px;text-align:center;min-height:44px;display:flex;align-items:center;justify-content:center;border-radius:10px;border:1px solid #444;color:#fff;text-decoration:none;font-weight:700;font-size:14px;padding:0 10px}.btn.main{background:var(--a);border-color:var(--a)}
-.judge{display:flex;gap:8px;margin-bottom:8px;flex-wrap:wrap}.judge .btn{min-height:52px;font-size:15px}.judge .ok{background:#D97757;border-color:#D97757}.judge .ok2{background:#6B5CE7;border-color:#6B5CE7}.judge .ng{flex:0 1 120px;border-color:#7a2a2a;color:#ff8a80}
+.judge{display:flex;gap:8px;margin-bottom:8px;flex-wrap:wrap}.judge .btn{min-height:52px;font-size:15px}.judge .ok{background:#D97757;border-color:#D97757}.judge .ok2{background:#6B5CE7;border-color:#6B5CE7}.judge .ng{flex:1 1 120px;border-color:#7a2a2a;color:#ff8a80}
 .two{display:grid;grid-template-columns:1fr;gap:8px;margin:8px 0}.ans{border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:#0d0d0d}.ans.picked{border-color:#7be08f}.ans h3{margin:0 0 4px;font-size:13px;color:var(--sub)}.ans .nm{margin:0 0 8px;font-weight:700;font-size:16px}.ans .btn{min-height:40px}.ans details{margin:8px 0 0}
 .mut{color:var(--mut);font-size:13px;margin:4px 0}.q{margin:6px 0;font-weight:700}.cur{margin-top:8px}
 @media(min-width:900px){.two{grid-template-columns:1fr 1fr}}
