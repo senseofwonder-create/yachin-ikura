@@ -10,6 +10,17 @@ export async function onRequest(context) {
   // Apps Script の自動更新（合言葉はこの中で確認する）
   if (url.pathname === '/api/gs') return next();
 
+  // 動画の場面画像は他人の動画の一部なので、Ryuさん（合言葉クッキー）以外には絶対に見せない（公開後も）
+  if (url.pathname.startsWith('/frames/')) {
+    const ck = request.headers.get('Cookie') || '';
+    if (!/(?:^|;\s*)yi_preview=1/.test(ck)) return new Response('Not found', { status: 404 });
+    const res = await next();
+    const r = new Response(res.body, res);
+    r.headers.set('X-Robots-Tag', 'noindex, nofollow');
+    r.headers.set('Cache-Control', 'private, max-age=86400');
+    return r;
+  }
+
   // 作業用のファイルはサイトには出さない
   if (url.pathname.startsWith('/tools/') || url.pathname === '/README.md') {
     return new Response('Not found', { status: 404 });

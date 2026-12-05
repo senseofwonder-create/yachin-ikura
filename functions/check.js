@@ -3,7 +3,7 @@ import { parseCsv, esc, isBuildingPage } from './_lib/data.js';
 
 // Ryuさん専用の確認ページ：動画と調べた情報を並べて、一目で見比べられるようにする。
 // 本公開したあとも、合言葉で入った人（yi_preview クッキー）にしか見せない。
-export async function onRequestGet({ request }) {
+export async function onRequestGet({ request, env }) {
   const cookie = request.headers.get('Cookie') || '';
   if (!/(?:^|;\s*)yi_preview=1/.test(cookie)) return new Response('Not found', { status: 404 });
 
@@ -22,6 +22,8 @@ export async function onRequestGet({ request }) {
     rows = body.map(r => Object.fromEntries(head.map((h, i) => [h.trim(), (r[i] ?? '').trim()])));
   } catch (e) { error = e.message; }
 
+  let frames = {};
+  try { const fr = await env.ASSETS.fetch(new URL('/frames/index.json', url.origin)); if (fr.ok) frames = await fr.json(); } catch (_) {}
   const doubt = r => /【違う可能性/.test((r.c_evidence || '') + (r.m_evidence || ''));
   const checked = r => (/^true$/i.test(r.ryu_checked) || !!r.adopted) && !doubt(r);
   // 投稿者で絞り込む（?p=@名前）。動画が増えても見やすいように1ページ20件ずつ
@@ -38,12 +40,21 @@ export async function onRequestGet({ request }) {
   const inTab = r => show === 'all' || (show === 'done' ? checked(r) : !checked(r));
   const byPoster = rows.filter(r => (!poster || posterOf(r) === poster) && inPeriod(r));
   const counts = { todo: byPoster.filter(r => !checked(r)).length, done: byPoster.filter(checked).length, all: byPoster.length };
-  const filtered = byPoster.filter(inTab);
+  // 確度：ClaudeとMuseのうち高いほう。?c=高/中/低/特定できず で絞り込み、?o=new で新しい順（ふだんは確度の高い順）
+  const RANK = { '高': 3, '中': 2, '低': 1, '特定できず': 0 };
+  const best = r => Math.max(RANK[r.c_conf] ?? -1, RANK[r.m_conf] ?? -1);
+  const LABEL = { 3: '高', 2: '中', 1: '低', 0: '特定できず', '-1': 'まだ' };
+  const conf = url.searchParams.get('c') || '';
+  const order = url.searchParams.get('o') || '';
+  const confCounts = {};
+  byPoster.filter(inTab).forEach(r => { const k = LABEL[best(r)]; confCounts[k] = (confCounts[k] || 0) + 1; });
+  const filtered = byPoster.filter(inTab).filter(r => !conf || LABEL[best(r)] === conf);
+  if (order !== 'new') filtered.sort((a, b) => best(b) - best(a) || (Number(a.row) - Number(b.row)));
   const pages = Math.max(1, Math.ceil(filtered.length / PER));
   const list = filtered.slice((Math.min(page, pages) - 1) * PER, Math.min(page, pages) * PER);
   const posterCounts = {};
   rows.filter(r => inTab(r) && inPeriod(r)).forEach(r => { const k = posterOf(r); posterCounts[k] = (posterCounts[k] || 0) + 1; });
-  const qs = o => '?' + new URLSearchParams(Object.entries({ show, p: poster, m: mon || '', ...o }).filter(([, v]) => v !== '' && v != null)).toString();
+  const qs = o => '?' + new URLSearchParams(Object.entries({ show, p: poster, m: mon || '', c: conf, o: order, ...o }).filter(([, v]) => v !== '' && v != null)).toString();
 
   const yen = v => { const n = Number(String(v).replace(/[^\d.]/g, '')); return v && Number.isFinite(n) ? n.toLocaleString('ja-JP') + '円' : '—'; };
   const months = v => (v === '' ? '—' : `${v}ヶ月`);
@@ -76,7 +87,7 @@ export async function onRequestGet({ request }) {
   const cards = list.map(r => `
   <article class="c">
     <div class="v">${r.video_id ? `<div class="vw"><button type="button" class="fc" data-id="${esc(r.video_id)}"><img class="cv" loading="lazy" alt="" src="/api/cover?id=${esc(r.video_id)}&amp;u=${encodeURIComponent(posterOf(r))}" onerror="this.remove()"><span class="ov"><span class="pl">▶</span><small>タップで再生</small></span></button>
-      <a class="tt" href="${esc(r.tiktok_url || 'https://www.tiktok.com/@/video/' + r.video_id)}" target="_blank" rel="noopener">TikTokで開く</a></div>` : '<p class="ph">動画IDなし</p>'}</div>
+      <a class="tt" href="${esc(r.tiktok_url || 'https://www.tiktok.com/@/video/' + r.video_id)}" target="_blank" rel="noopener">TikTokで開く</a>${frames[r.video_id] ? `<div class="fr"><p>動画の場面（${frames[r.video_id]}枚・タップで拡大）</p><div class="pics st">${Array.from({ length: frames[r.video_id] }, (_, i) => `<img loading="lazy" alt="" src="/frames/${esc(r.video_id)}/${i + 1}.jpg">`).join('')}</div></div>` : ''}</div>` : '<p class="ph">動画IDなし</p>'}</div>
     <div class="i">
       <div class="top"><span class="row">${esc(r.row)}行目${postedAt(r) ? '・投稿 ' + ymd(postedAt(r)) : ''}</span>${cmpBadge(r.compare)}${stateBadge(r.listing_state)}${r.adopted ? `<span class="b ok">判定：${esc(r.adopted)}</span>` : (/^true$/i.test(r.ryu_checked) ? '<span class="b ok">確認済み</span>' : '')}</div>
       ${doubt(r) ? '<p class="warnbox">見直しで「違う可能性」が見つかりました。写真を見比べて、違っていれば下の「やっぱり違う」を押してください。</p>' : ''}
@@ -105,6 +116,7 @@ export async function onRequestGet({ request }) {
   const tab = (key, label) => `<a href="${esc(qs({ show: key, page: '' }))}" class="${show === key ? 'on' : ''}">${label}（${counts[key]}）</a>`;
   const posterNav = Object.keys(posterCounts).length ? `<nav class="pn"><span>投稿者：</span><a href="${esc(qs({ p: '', page: '' }))}" class="${!poster ? 'on' : ''}">すべて</a>${Object.entries(posterCounts).sort((a, b) => b[1] - a[1]).map(([k, n]) => `<a href="${esc(qs({ p: k, page: '' }))}" class="${poster === k ? 'on' : ''}">${esc(k)}（${n}）</a>`).join('')}</nav>` : '';
   const periodNav = `<nav class="pn"><span>投稿日：</span>${[['', 'すべて'], [1, '1ヶ月'], [2, '2ヶ月'], [3, '3ヶ月'], [4, '4ヶ月'], [6, '半年'], [12, '1年']].map(([v, l]) => `<a href="${esc(qs({ m: v, page: '' }))}" class="${String(mon || '') === String(v) ? 'on' : ''}">${v ? '直近' + l : l}</a>`).join('')}</nav>`;
+  const confNav = `<nav class="pn"><span>確度：</span>${[['', 'すべて'], ['高', '高'], ['中', '中'], ['低', '低'], ['特定できず', '特定できず'], ['まだ', 'まだ調べていない']].map(([v, l]) => `<a href="${esc(qs({ c: v, page: '' }))}" class="${conf === v ? 'on' : ''}">${l}${v ? '（' + (confCounts[v] || 0) + '）' : ''}</a>`).join('')}<span style="margin-left:8px">並び：</span><a href="${esc(qs({ o: '', page: '' }))}" class="${order !== 'new' ? 'on' : ''}">確度の高い順</a><a href="${esc(qs({ o: 'new', page: '' }))}" class="${order === 'new' ? 'on' : ''}">行の順</a></nav>`;
   const pager = pages > 1 ? `<div class="pg">${page > 1 ? `<a class="btn" href="${esc(qs({ page: page - 1 }))}">← 前の${PER}件</a>` : ''}<span>${Math.min(page, pages)} / ${pages}ページ（${filtered.length}件）</span>${page < pages ? `<a class="btn" href="${esc(qs({ page: page + 1 }))}">次の${PER}件 →</a>` : ''}</div>` : '';
   const html = `<!doctype html><html lang="ja"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -143,16 +155,17 @@ details{background:#0d0d0d;border:1px solid var(--line);border-radius:10px;paddi
 .mut{color:var(--mut);font-size:13px;margin:4px 0}.q{margin:6px 0;font-weight:700}.cur{margin-top:8px}
 @media(min-width:900px){.two{grid-template-columns:1fr 1fr}}
 .empty,.err{color:var(--sub);text-align:center;padding:40px 10px}.err{color:#ff8a80}
-.v{position:sticky;top:136px;z-index:2}.v iframe{max-height:46vh}
+.v{position:sticky;top:164px;z-index:2}.v iframe{max-height:46vh}
 .pics{display:flex;gap:4px;overflow-x:auto;margin:0 0 8px;padding-bottom:4px;scroll-snap-type:x mandatory}.pics img{height:150px;width:auto;border-radius:6px;flex:none;scroll-snap-align:start;cursor:zoom-in;background:#222}
 .pn{display:flex;gap:6px;overflow-x:auto;margin-top:6px;white-space:nowrap;align-items:center}.pn span{font-size:12px;color:var(--mut)}.pn a{color:#ccc;text-decoration:none;border:1px solid #333;border-radius:14px;padding:2px 10px;font-size:12px}.pn a.on{background:#E8453C;border-color:#E8453C;color:#fff}
 .pg{display:flex;gap:8px;align-items:center;justify-content:center;flex-wrap:wrap;color:var(--sub);font-size:13px}.pg .btn{flex:0 1 160px}
+.fr{padding:6px 6px 8px;background:#111}.fr p{margin:0 0 4px;font-size:12px;color:var(--sub)}.pics.st img{height:120px}
 .warnbox{background:#45181a;color:#ffb4ae;border-radius:10px;padding:8px 10px;font-size:13px;margin:6px 0}
 #lb{position:fixed;inset:0;background:rgba(0,0,0,.92);z-index:50;display:none;align-items:center;justify-content:center;flex-direction:column}#lb.on{display:flex}#lb img{max-width:100vw;max-height:82vh;object-fit:contain}#lb p{color:#ccc;font-size:13px;margin:8px}
 @media(min-width:760px){.fc{max-height:none}.c{grid-template-columns:340px 1fr}.v{position:relative;top:0}.v iframe{max-height:none;position:sticky;top:90px}.pics img{height:190px}}
 </style></head><body>
 <header><h1>確認ページ <span>（Ryuさん専用）</span></h1>
-<nav>${tab('todo', 'まだ判定していない')}${tab('done', '判定済み')}${tab('all', 'すべて')}<a href="/add" style="border-color:#E8453C;color:#ff8a80">＋ 動画を追加</a></nav>${posterNav}${periodNav}</header>
+<nav>${tab('todo', 'まだ判定していない')}${tab('done', '判定済み')}${tab('all', 'すべて')}<a href="/add" style="border-color:#E8453C;color:#ff8a80">＋ 動画を追加</a></nav>${posterNav}${periodNav}${confNav}</header>
 <main>${error ? `<p class="err">${esc(error)}</p>` : (cards ? cards + pager : '<p class="empty">ここに表示する物件はありません。</p>')}</main>
 <div id="lb"><img alt=""><p>写真をタップで閉じる／左右にスワイプで次の写真</p></div>
 <script>{
@@ -179,7 +192,8 @@ document.querySelectorAll('.fc').forEach(b=>b.addEventListener('click',()=>{clos
   f.allow='autoplay; fullscreen';f.title='TikTokの動画';f.style.cssText='aspect-ratio:9/16;border:0;display:block;max-height:'+(innerWidth<760?'46vh':'none');
   b.replaceWith(f);on=w;}));
 const io=new IntersectionObserver(es=>es.forEach(en=>{if(en.isIntersecting){io.unobserve(en.target);fill(en.target);}}),{rootMargin:'400px'});
-document.querySelectorAll('.pics').forEach(b=>io.observe(b));
+document.querySelectorAll('.pics:not(.st)').forEach(b=>io.observe(b));
+document.querySelectorAll('.pics.st').forEach(box=>box.querySelectorAll('img').forEach(im=>im.addEventListener('click',()=>{cur=[...box.querySelectorAll('img')].map(x=>x.src);idx=cur.indexOf(im.src);show();})));
 }</script>
 </body></html>`;
   return new Response(html, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow' } });
