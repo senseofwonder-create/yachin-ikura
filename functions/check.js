@@ -25,7 +25,8 @@ export async function onRequestGet({ request, env }) {
   let frames = {};
   try { const fr = await env.ASSETS.fetch(new URL('/frames/index.json', url.origin)); if (fr.ok) frames = await fr.json(); } catch (_) {}
   const doubt = r => /【違う可能性/.test((r.c_evidence || '') + (r.m_evidence || ''));
-  const checked = r => (/^true$/i.test(r.ryu_checked) || !!r.adopted) && !doubt(r);
+  const held = r => r.adopted === '保留';
+  const checked = r => !held(r) && (/^true$/i.test(r.ryu_checked) || !!r.adopted) && !doubt(r);
   // 投稿者で絞り込む（?p=@名前）。動画が増えても見やすいように1ページ20件ずつ
   const posterOf = r => (String(r.tiktok_url || '').match(/tiktok\.com\/(@[^/?#\s]+)/) || [])[1] || '（不明）';
   const poster = url.searchParams.get('p') || '';
@@ -37,9 +38,9 @@ export async function onRequestGet({ request, env }) {
   const ymd = d => d ? new Intl.DateTimeFormat('ja-JP', { timeZone: 'Asia/Tokyo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(d) : '';
   const PER = 20;
   const page = Math.max(1, parseInt(url.searchParams.get('page') || '1', 10) || 1);
-  const inTab = r => show === 'all' || (show === 'done' ? checked(r) : !checked(r));
+  const inTab = r => show === 'all' || (show === 'done' ? checked(r) : show === 'hold' ? held(r) : !checked(r) && !held(r));
   const byPoster = rows.filter(r => (!poster || posterOf(r) === poster) && inPeriod(r));
-  const counts = { todo: byPoster.filter(r => !checked(r)).length, done: byPoster.filter(checked).length, all: byPoster.length };
+  const counts = { todo: byPoster.filter(r => !checked(r) && !held(r)).length, done: byPoster.filter(checked).length, hold: byPoster.filter(held).length, all: byPoster.length };
   // 確度：ClaudeとMuseのうち高いほう。?c=高/中/低/特定できず で絞り込み、?o=new で新しい順（ふだんは確度の高い順）
   const RANK = { '高': 3, '中': 2, '低': 1, '特定できず': 0 };
   const best = r => Math.max(RANK[r.c_conf] ?? -1, RANK[r.m_conf] ?? -1);
@@ -93,12 +94,15 @@ export async function onRequestGet({ request, env }) {
       <div class="top"><span class="row">${esc(r.row)}行目${postedAt(r) ? '・投稿 ' + ymd(postedAt(r)) : ''}</span>${cmpBadge(r.compare)}${stateBadge(r.listing_state)}${isBuildingPage(r.source_url) ? '<span class="b warn">建物のみ・部屋は募集終了の可能性</span>' : ''}${r.adopted ? `<span class="b ok">判定：${esc(r.adopted)}</span>` : (/^true$/i.test(r.ryu_checked) ? '<span class="b ok">確認済み</span>' : '')}</div>
       ${doubt(r) ? '<p class="warnbox">見直しで「違う可能性」が見つかりました。写真を見比べて、違っていれば下の「やっぱり違う」を押してください。</p>' : ''}
       <div class="two">${side(r, 'Claude')}${side(r, 'Muse')}</div>
-      ${app && !checked(r) && (hasC(r) || hasM(r)) ? `<p class="q">動画に合っているのはどちら？</p><div class="judge">
+      ${held(r) ? `<p class="holdbox">保留中：どちらも違うと判定済み。投稿者に聞いて、情報をもらったら「<a href="/ask">投稿者に聞く</a>」に書き込むと、AIがその情報で調べ直します。</p><div class="judge">${pick(r, 'none', '保留をやめて、今すぐ調べ直してもらう', 'ng', '保留をやめて、ClaudeとMuseに調べ直してもらいますか？')}</div>` : ''}
+      ${app && !checked(r) && !held(r) && (hasC(r) || hasM(r)) ? `<p class="q">動画に合っているのはどちら？</p><div class="judge">
         ${hasC(r) && r.c_url ? pick(r, 'claude', 'Claudeが正しい', 'ok', '') : ''}
         ${hasM(r) && r.m_url ? pick(r, 'muse', 'Museが正しい', 'ok2', '') : ''}
-        ${pick(r, 'none', 'どちらも違う', 'ng', 'どちらも違う、で両方に調べ直してもらいますか？')}
+      </div><p class="q2">どちらも違うとき</p><div class="judge">
+        ${pick(r, 'none', 'もう一度探させる', 'ng', 'どちらも違う、で両方に調べ直してもらいますか？')}
+        ${pick(r, 'hold', '保留（投稿者に聞く）', 'hold', '')}
       </div>${!(hasC(r) && hasM(r)) ? `<p class="mut">${hasC(r) ? 'Muse' : 'Claude'}はまだ調べていません。待ってから比べることもできます。</p>` : ''}` : ''}
-      ${app && (checked(r) || doubt(r)) && (r.adopted || /^true$/i.test(r.ryu_checked)) ? `<div class="judge">${pick(r, 'none', 'やっぱり違う（サイトから外して調べ直す）', 'ng', 'サイトから外して、ClaudeとMuseに調べ直してもらいますか？')}</div>` : ''}
+      ${app && !held(r) && (checked(r) || doubt(r)) && (r.adopted || /^true$/i.test(r.ryu_checked)) ? `<div class="judge">${pick(r, 'none', 'やっぱり違う（サイトから外して調べ直す）', 'ng', 'サイトから外して、ClaudeとMuseに調べ直してもらいますか？')}</div>` : ''}
       ${r.name ? `<details class="cur"><summary>サイトに出す情報（${esc(r.name)}）</summary>
         <p class="rent">${yen(r.rent)}<small>管理費 ${yen(r.fee)}</small></p>
         <dl>
@@ -153,7 +157,7 @@ details{background:#0d0d0d;border:1px solid var(--line);border-radius:10px;paddi
 .btns{display:flex;flex-wrap:wrap;gap:8px}.btn{flex:1 1 140px;text-align:center;min-height:44px;display:flex;align-items:center;justify-content:center;border-radius:10px;border:1px solid #444;color:#fff;text-decoration:none;font-weight:700;font-size:14px;padding:0 10px}.btn.main{background:var(--a);border-color:var(--a)}
 .judge{display:flex;gap:8px;margin-bottom:8px;flex-wrap:wrap}.judge .btn{min-height:52px;font-size:15px}.judge .ok{background:#D97757;border-color:#D97757}.judge .ok2{background:#6B5CE7;border-color:#6B5CE7}.judge .ng{flex:1 1 120px;border-color:#7a2a2a;color:#ff8a80}
 .two{display:grid;grid-template-columns:1fr;gap:8px;margin:8px 0}.ans{border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:#0d0d0d}.ans.picked{border-color:#7be08f}.ans h3{margin:0 0 4px;font-size:13px;color:var(--sub)}.ans .nm{margin:0 0 8px;font-weight:700;font-size:16px}.ans .btn{min-height:40px}.ans details{margin:8px 0 0}
-.mut{color:var(--mut);font-size:13px;margin:4px 0}.q{margin:6px 0;font-weight:700}.cur{margin-top:8px}
+.mut{color:var(--mut);font-size:13px;margin:4px 0}.q2{margin:2px 0 6px;font-size:12px;color:var(--mut)}.judge .hold{flex:1 1 120px;border-color:#6a5a1a;color:#f2cf5b}.holdbox{background:#2a2412;color:#f2cf5b;border-radius:10px;padding:8px 10px;font-size:13px;margin:6px 0}.holdbox a{color:#fff}.q{margin:6px 0;font-weight:700}.cur{margin-top:8px}
 @media(min-width:900px){.two{grid-template-columns:1fr 1fr}}
 .empty,.err{color:var(--sub);text-align:center;padding:40px 10px}.err{color:#ff8a80}
 .v{position:static}.v iframe{max-height:60vh}
@@ -168,7 +172,7 @@ details{background:#0d0d0d;border:1px solid var(--line);border-radius:10px;paddi
 @media(min-width:760px){.fc{max-height:none}.c{grid-template-columns:340px 1fr}.v{position:relative;top:0}.v iframe{max-height:none;position:sticky;top:16px}.pics img{height:190px}}
 </style></head><body>
 <header><h1>確認ページ <span>（Ryuさん専用）</span></h1>
-<nav>${tab('todo', 'まだ判定していない')}${tab('done', '判定済み')}${tab('all', 'すべて')}<a href="/add" style="border-color:#E8453C;color:#ff8a80">＋ 動画を追加</a><a href="/ask">投稿者に聞く</a></nav><details class="flt"><summary>絞り込み：<b>${esc([poster || '全員', mon ? '直近' + mon + 'ヶ月' : '全期間', conf ? '確度 ' + conf : '全確度', order === 'new' ? '行の順' : '確度の高い順'].join('・'))}</b>（タップで変更）</summary>${posterNav}${periodNav}${confNav}</details></header>
+<nav>${tab('todo', 'まだ判定していない')}${tab('hold', '保留中')}${tab('done', '判定済み')}${tab('all', 'すべて')}<a href="/add" style="border-color:#E8453C;color:#ff8a80">＋ 動画を追加</a><a href="/ask">投稿者に聞く</a></nav><details class="flt"><summary>絞り込み：<b>${esc([poster || '全員', mon ? '直近' + mon + 'ヶ月' : '全期間', conf ? '確度 ' + conf : '全確度', order === 'new' ? '行の順' : '確度の高い順'].join('・'))}</b>（タップで変更）</summary>${posterNav}${periodNav}${confNav}</details></header>
 <main>${error ? `<p class="err">${esc(error)}</p>` : (cards ? cards + pager : '<p class="empty">ここに表示する物件はありません。</p>')}</main>
 <div id="lb"><img alt=""><p>写真をタップで閉じる／左右にスワイプで次の写真</p></div>
 <script>{

@@ -352,7 +352,7 @@ function doGet(e) {
 
 /** 確認ページの「Claudeが正しい／Museが正しい／どちらも違う」 */
 function pick_(row, side) {
-  if (!row || row < 2 || ['claude', 'muse', 'none'].indexOf(side) < 0) {
+  if (!row || row < 2 || ['claude', 'muse', 'none', 'hold'].indexOf(side) < 0) {
     return resultPage_('うまく受け取れませんでした。確認ページからもう一度押してください。', false);
   }
   const lock = LockService.getScriptLock();
@@ -366,16 +366,25 @@ function pick_(row, side) {
     const today = Utilities.formatDate(new Date(), 'Asia/Tokyo', 'yyyy/MM/dd');
     const bc = u => (String(u).match(/bc[=_](\d+)/) || [])[1] || String(u);
 
+    const c = `${get('Claude：物件名') || '特定できず'}${get('Claude：一番近い') ? '（' + get('Claude：一番近い') + '）' : ''}`;
+    const m = `${get('Muse：物件名') || '特定できず'}${get('Muse：一番近い') ? '（' + get('Muse：一番近い') + '）' : ''}`;
+    if (side === 'hold') {
+      // 保留：答えはそのまま残し、AIは調べ直さない。Ryuさんが投稿者に聞いて、情報が入ったら調べ直す
+      set('どちらが正しい', '保留');
+      set('Ryu確認', false);
+      set('サイトに表示', false);
+      set('ステータス', '保留');
+      set('備考', `【保留】Ryuさんが両方とも「動画と違う」と判断し、投稿者に聞く予定（${today}）。違った答え：Claude＝${c}、Muse＝${m}。${String(get('備考') || '').replace(/^【保留】[^。]*。違った答え：[^。]*。/, '')}`);
+      return resultPage_(`${row}行目を保留にしました。「投稿者に聞く」ページに出ます。`, true);
+    }
     if (side === 'none') {
-      const c = `${get('Claude：物件名') || '特定できず'}${get('Claude：一番近い') ? '（' + get('Claude：一番近い') + '）' : ''}`;
-      const m = `${get('Muse：物件名') || '特定できず'}${get('Muse：一番近い') ? '（' + get('Muse：一番近い') + '）' : ''}`;
       ['Claude：物件名', 'Claude：一番近い', 'Claude：確度', 'Claude：根拠', 'Muse：物件名', 'Muse：一番近い', 'Muse：確度', 'Muse：根拠', 'どちらが正しい'].forEach(h => set(h, ''));
       set('Ryu確認', false);
       set('サイトに表示', false);
       set('ステータス', '未調査');
       set('担当', '');
       set('着手日時', '');
-      set('備考', `【再調査】Ryuさんが両方とも「動画と違う」と判断（${today}）。違った答え：Claude＝${c}、Muse＝${m}。${get('備考') || ''}`);
+      set('備考', `【再調査】Ryuさんが両方とも「動画と違う」と判断（${today}）。違った答え：Claude＝${c}、Muse＝${m}。${String(get('備考') || '').replace(/^【保留】[^。]*。違った答え：[^。]*。/, '')}`);
       return resultPage_(`${row}行目を「どちらも違う」にしました。ClaudeとMuseが調べ直します。`, true);
     }
 
@@ -457,6 +466,17 @@ function ownerAsk_(row, kind, text, on) {
     const t = text.trim().slice(0, 500);
     if (!t) return resultPage_('情報が空でした。', false, false, back);
     sheet.getRange(row, col('投稿者からの情報')).setValue(`${t}（${today}に投稿者から）`);
+    // 保留中の行：Ryuさんが違うと判断した答えを消して、投稿者の情報で一から調べ直してもらう
+    const ay = col('どちらが正しい');
+    if (ay && String(sheet.getRange(row, ay).getValue()) === '保留') {
+      const g = h => { const c = col(h); return c ? String(sheet.getRange(row, c).getValue()) : ''; };
+      const wrong = `Claude＝${g('Claude：物件名') || '特定できず'}、Muse＝${g('Muse：物件名') || '特定できず'}`;
+      ['Claude：物件名', 'Claude：一番近い', 'Claude：根拠', 'Muse：物件名', 'Muse：一番近い', 'Muse：根拠'].forEach(h => { const c = col(h); if (c) sheet.getRange(row, c).setValue(''); });
+      ['Claude：確度', 'Muse：確度'].forEach(h => { const c = col(h); if (c) sheet.getRange(row, c).setValue(''); });
+      sheet.getRange(row, ay).setValue('');
+      const bk = col('備考');
+      if (bk) sheet.getRange(row, bk).setValue(`【再調査】投稿者から情報あり（${today}）。Ryuさんが違うと判断した答え：${wrong}。${g('備考').replace(/^【保留】[^。]*。違った答え：[^。]*。/, '')}`);
+    }
     // ClaudeとMuseに、この情報を手がかりにもう一度調べてもらう
     ['Claude：確度', 'Muse：確度'].forEach(h => { const c = col(h); if (c && /特定できず|^$/.test(String(sheet.getRange(row, c).getValue()))) sheet.getRange(row, c).setValue(''); });
     const st = col('ステータス');
