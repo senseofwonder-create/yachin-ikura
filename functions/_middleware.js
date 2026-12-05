@@ -8,7 +8,7 @@ export async function onRequest(context) {
   const url = new URL(request.url);
 
   // Apps Script の自動更新（合言葉はこの中で確認する）
-  if (url.pathname === '/api/gs') return next();
+  if (url.pathname === '/api/gs' || url.pathname === '/api/act-queue') return next(); // それぞれ合言葉で守っている
 
   // 動画の場面画像は他人の動画の一部なので、Ryuさん（合言葉クッキー）以外には絶対に見せない（公開後も）
   if (url.pathname.startsWith('/frames/')) {
