@@ -75,7 +75,7 @@ export async function onRequestGet({ request }) {
 
   const cards = list.map(r => `
   <article class="c">
-    <div class="v">${r.video_id ? `<div class="vw"><button type="button" class="fc" data-id="${esc(r.video_id)}"><span class="pl">▶</span><span>タップしてここで再生</span><small>再生できないときは下のボタンで</small></button>
+    <div class="v">${r.video_id ? `<div class="vw"><button type="button" class="fc" data-id="${esc(r.video_id)}"><img class="cv" loading="lazy" alt="" src="/api/cover?id=${esc(r.video_id)}&amp;u=${encodeURIComponent(posterOf(r))}" onerror="this.remove()"><span class="ov"><span class="pl">▶</span><small>タップで再生</small></span></button>
       <a class="tt" href="${esc(r.tiktok_url || 'https://www.tiktok.com/@/video/' + r.video_id)}" target="_blank" rel="noopener">TikTokで開く</a></div>` : '<p class="ph">動画IDなし</p>'}</div>
     <div class="i">
       <div class="top"><span class="row">${esc(r.row)}行目${postedAt(r) ? '・投稿 ' + ymd(postedAt(r)) : ''}</span>${cmpBadge(r.compare)}${stateBadge(r.listing_state)}${r.adopted ? `<span class="b ok">判定：${esc(r.adopted)}</span>` : (/^true$/i.test(r.ryu_checked) ? '<span class="b ok">確認済み</span>' : '')}</div>
@@ -124,6 +124,7 @@ main{padding:12px;display:grid;gap:14px;max-width:1100px;margin:0 auto}
 .v iframe{width:min(340px,100%);aspect-ratio:9/16;max-height:68vh;border:0;display:block}
 .vw{width:min(340px,100%);display:flex;flex-direction:column}
 .fc{width:100%;aspect-ratio:9/16;max-height:46vh;border:0;background:#161616;color:#ddd;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;font:inherit;font-size:14px;cursor:pointer}
+.fc{position:relative;overflow:hidden;padding:0}.fc .cv{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}.fc .ov{position:relative;display:flex;flex-direction:column;align-items:center;gap:6px;background:rgba(0,0,0,.45);padding:10px 14px;border-radius:12px}.fc .ov small{color:#eee}
 .fc .pl{width:64px;height:64px;border-radius:50%;background:#E8453C;color:#fff;display:flex;align-items:center;justify-content:center;font-size:26px;padding-left:4px}.fc small{color:#888;font-size:12px}
 .vw iframe{width:100%}
 .tt{display:flex;align-items:center;justify-content:center;min-height:44px;background:#fff;color:#111;font-weight:700;text-decoration:none;font-size:14px}
