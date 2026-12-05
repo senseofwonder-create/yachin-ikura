@@ -259,6 +259,7 @@ function doGet(e) {
   const p = (e && e.parameter) || {};
   if (p.action === 'add') return addUrl_(String(p.url || ''));
   if (p.action === 'pick') return pick_(parseInt(p.row, 10), String(p.side || ''));
+  if (p.action === 'asked' || p.action === 'info') return ownerAsk_(parseInt(p.row, 10), p.action, String(p.text || ''));
   const row = parseInt(p.row, 10);
   const action = p.action;
   if (!row || row < 2 || (action !== 'ok' && action !== 'ng')) {
@@ -380,7 +381,39 @@ function addUrl_(raw) {
   }
 }
 
-function resultPage_(message, ok, fromAdd) {
+/** 投稿者への問い合わせ：asked＝コメントした印（もう一度押すと外す）、info＝投稿者から聞いた物件情報を書く */
+function ownerAsk_(row, kind, text) {
+  const back = CHECK_PAGE_URL.replace(/\/check.*$/, '/ask');
+  if (!row || row < 2) return resultPage_('うまく受け取れませんでした。', false, false, back);
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const sheet = SpreadsheetApp.openById(SPREADSHEET_ID).getSheetByName(SHEET_NAME);
+    const header = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0].map(String);
+    const col = name => header.findIndex(h => h.startsWith(name)) + 1;
+    const today = Utilities.formatDate(new Date(), 'Asia/Tokyo', 'yyyy/MM/dd');
+    if (kind === 'asked') {
+      const c = col('投稿者に問い合わせ');
+      const cell = sheet.getRange(row, c);
+      const was = String(cell.getValue());
+      cell.setValue(was ? '' : 'コメント済み（' + today + '）');
+      return resultPage_(was ? `${row}行目の「コメント済み」を外しました。` : `${row}行目を「コメント済み」にしました。`, true, false, back);
+    }
+    const t = text.trim().slice(0, 500);
+    if (!t) return resultPage_('情報が空でした。', false, false, back);
+    sheet.getRange(row, col('投稿者からの情報')).setValue(`${t}（${today}に投稿者から）`);
+    // ClaudeとMuseに、この情報を手がかりにもう一度調べてもらう
+    ['Claude：確度', 'Muse：確度'].forEach(h => { const c = col(h); if (c && /特定できず|^$/.test(String(sheet.getRange(row, c).getValue()))) sheet.getRange(row, c).setValue(''); });
+    const st = col('ステータス');
+    if (st) sheet.getRange(row, st).setValue('未調査');
+    return resultPage_(`${row}行目に投稿者からの情報を書きました。ClaudeとMuseがこの情報で調べ直します。`, true, false, back);
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function resultPage_(message, ok, fromAdd, backUrl) {
+  const BACK = backUrl || CHECK_PAGE_URL;
   const safe = String(message).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const html = `<!doctype html><html><head><base target="_top"><meta name="viewport" content="width=device-width,initial-scale=1">
 <style>body{margin:0;background:#000;color:#fff;font:17px/1.6 -apple-system,"Hiragino Sans",sans-serif;padding:32px 20px;text-align:center}
@@ -388,7 +421,7 @@ p{margin:0 0 24px}.mark{font-size:44px;margin-bottom:8px;color:${ok ? '#7be08f' 
 a{display:block;background:#E8453C;color:#fff;text-decoration:none;font-weight:700;border-radius:12px;padding:16px}</style></head>
 <body><div class="mark">${ok ? '✓' : '!'}</div><p>${safe}</p>${fromAdd
     ? '<p style="font-size:14px;color:#aaa">左上の「◀TikTok」でTikTokに戻れます。</p>'
-    : `<a href="${CHECK_PAGE_URL}">確認ページに戻る</a><script>setTimeout(function(){ try { window.top.location.href = ${JSON.stringify(CHECK_PAGE_URL)}; } catch (e) {} }, 1200);</script>`}</body></html>`;
+    : `<a href="${BACK}">元のページに戻る</a><script>setTimeout(function(){ try { window.top.location.href = ${JSON.stringify(BACK)}; } catch (e) {} }, 1200);</script>`}</body></html>`;
   return HtmlService.createHtmlOutput(html).setTitle('家賃いくら？ 確認').addMetaTag('viewport', 'width=device-width, initial-scale=1');
 }
 

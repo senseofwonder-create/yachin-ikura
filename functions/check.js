@@ -168,7 +168,7 @@ details{background:#0d0d0d;border:1px solid var(--line);border-radius:10px;paddi
 @media(min-width:760px){.fc{max-height:none}.c{grid-template-columns:340px 1fr}.v{position:relative;top:0}.v iframe{max-height:none;position:sticky;top:16px}.pics img{height:190px}}
 </style></head><body>
 <header><h1>確認ページ <span>（Ryuさん専用）</span></h1>
-<nav>${tab('todo', 'まだ判定していない')}${tab('done', '判定済み')}${tab('all', 'すべて')}<a href="/add" style="border-color:#E8453C;color:#ff8a80">＋ 動画を追加</a></nav><details class="flt"><summary>絞り込み：<b>${esc([poster || '全員', mon ? '直近' + mon + 'ヶ月' : '全期間', conf ? '確度 ' + conf : '全確度', order === 'new' ? '行の順' : '確度の高い順'].join('・'))}</b>（タップで変更）</summary>${posterNav}${periodNav}${confNav}</details></header>
+<nav>${tab('todo', 'まだ判定していない')}${tab('done', '判定済み')}${tab('all', 'すべて')}<a href="/add" style="border-color:#E8453C;color:#ff8a80">＋ 動画を追加</a><a href="/ask">投稿者に聞く</a></nav><details class="flt"><summary>絞り込み：<b>${esc([poster || '全員', mon ? '直近' + mon + 'ヶ月' : '全期間', conf ? '確度 ' + conf : '全確度', order === 'new' ? '行の順' : '確度の高い順'].join('・'))}</b>（タップで変更）</summary>${posterNav}${periodNav}${confNav}</details></header>
 <main>${error ? `<p class="err">${esc(error)}</p>` : (cards ? cards + pager : '<p class="empty">ここに表示する物件はありません。</p>')}</main>
 <div id="lb"><img alt=""><p>写真をタップで閉じる／左右にスワイプで次の写真</p></div>
 <script>{
