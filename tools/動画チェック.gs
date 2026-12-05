@@ -58,6 +58,26 @@ function whenEdited(e) {
     if (longUrl && longUrl !== row[0]) { row[0] = longUrl; changed = true; }
   });
   if (changed) cell.setValues(values);
+  fillPosters_(range.getSheet());
+}
+
+/** URLから投稿者（@名前）を取り出して、投稿者の列が空の行に書く */
+function fillPosters_(sheet) {
+  const header = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0].map(String);
+  const pCol = header.indexOf('投稿者') + 1;
+  const uCol = findColumns(sheet).url;
+  const last = sheet.getLastRow();
+  if (!pCol || last < 2) return;
+  const urls = sheet.getRange(2, uCol, last - 1, 1).getValues();
+  const range = sheet.getRange(2, pCol, last - 1, 1);
+  const vals = range.getValues();
+  let changed = false;
+  vals.forEach((r, i) => {
+    if (String(r[0]).trim()) return;
+    const m = String(urls[i][0]).match(/tiktok\.com\/(@[^/?#\s]+)/);
+    if (m) { r[0] = m[1]; changed = true; }
+  });
+  if (changed) range.setValues(vals);
 }
 
 /** すべての行のURLを整えて、動画が見られるかを確認する */
@@ -65,6 +85,7 @@ function checkVideos() {
   const sheet = SpreadsheetApp.getActive().getSheetByName(SHEET_NAME);
   const lastRow = sheet.getLastRow();
   if (lastRow < 2) return;
+  fillPosters_(sheet);
   const cols = findColumns(sheet);
   const rows = lastRow - 1;
   const urlRange = sheet.getRange(2, cols.url, rows, 1);
@@ -352,6 +373,7 @@ function addUrl_(raw) {
     const row = empty + 2;
     sheet.getRange(row, cols.url).setValue(url);
     if (addedCol) sheet.getRange(row, addedCol).setValue(Utilities.formatDate(new Date(), 'Asia/Tokyo', 'yyyy/MM/dd'));
+    fillPosters_(sheet);
     return resultPage_(`${row}行目に追加しました。`, true, true);
   } finally {
     lock.releaseLock();
