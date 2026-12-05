@@ -307,11 +307,11 @@ var JSON_MODE = false;
 function doGet(e) {
   const p = (e && e.parameter) || {};
   JSON_MODE = p.format === 'json';
+  try { ensureFastTrigger_(); } catch (_) {}
   // 合言葉がないアクセスは受け付けない（確認ページのサーバーだけが知っている）
   if (typeof YI_ACT_KEY !== 'undefined' && p.action && p.action !== 'add' && p.key !== YI_ACT_KEY) return resultPage_('合言葉がありません。確認ページから操作してください。', false);
   if (p.action === 'add') return addUrl_(String(p.url || ''));
   if (p.action === 'pick') return pick_(parseInt(p.row, 10), String(p.side || ''));
-  try { ensureFastTrigger_(); } catch (_) {}
   if (p.action === 'asked' || p.action === 'info') return ownerAsk_(parseInt(p.row, 10), p.action, String(p.text || ''), p.on);
   const row = parseInt(p.row, 10);
   const action = p.action;
