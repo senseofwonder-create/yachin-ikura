@@ -83,7 +83,7 @@ export async function onRequestGet({ request, env }) {
   };
   const hasC = r => !!(r.c_conf || r.c_url), hasM = r => !!(r.m_conf || r.m_url);
   const app = CONFIG.CHECK_WEBAPP_URL;
-  const pick = (r, s, label, cls, confirmMsg) => `<a class="btn ${cls}" href="${esc(app)}?action=pick&amp;row=${encodeURIComponent(r.row)}&amp;side=${s}"${confirmMsg ? ` onclick="return confirm('${confirmMsg}')"` : ''}>${label}</a>`;
+  const pick = (r, s, label, cls, confirmMsg) => `<button type="button" class="btn ${cls} act" data-action="pick" data-row="${esc(r.row)}" data-side="${s}"${confirmMsg ? ` data-confirm="${esc(confirmMsg)}"` : ''}>${label}</button>`;
 
   const cards = list.map(r => `
   <article class="c">
@@ -198,6 +198,16 @@ const io=new IntersectionObserver(es=>es.forEach(en=>{if(en.isIntersecting){io.u
 document.querySelectorAll('.pics:not(.st)').forEach(b=>io.observe(b));
 document.querySelectorAll('.pics.st').forEach(box=>box.querySelectorAll('img').forEach(im=>im.addEventListener('click',()=>{cur=[...box.querySelectorAll('img')].map(x=>x.src);idx=cur.indexOf(im.src);show();})));
 }</script>
+<script>
+(()=>{const toast=(m,ok)=>{let t=document.getElementById('toast');if(!t){t=document.createElement('div');t.id='toast';document.body.appendChild(t)}t.textContent=m;t.className=ok?'ok':'ng';t.style.opacity=1;clearTimeout(t._h);t._h=setTimeout(()=>t.style.opacity=0,2600)};
+document.addEventListener('click',async e=>{const b=e.target.closest('button.act');if(!b)return;e.preventDefault();if(b.dataset.confirm&&!confirm(b.dataset.confirm))return;
+const card=b.closest('article');const body={action:b.dataset.action,row:b.dataset.row,side:b.dataset.side};b.disabled=true;const old=b.textContent;b.textContent='送信中…';
+try{const r=await fetch('/api/act',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});const j=await r.json();
+if(j.ok){toast(j.message||'記録しました',true);if(card){card.style.transition='opacity .4s, max-height .5s';card.style.overflow='hidden';card.style.maxHeight=card.offsetHeight+'px';requestAnimationFrame(()=>{card.style.opacity=0;card.style.maxHeight='0px'});setTimeout(()=>card.remove(),550)}}
+else if(j.needAuth){location.href='/api/act?'+new URLSearchParams(Object.entries(body).filter(([,v])=>v))}
+else{toast(j.message||'うまくいきませんでした',false);b.disabled=false;b.textContent=old}}catch(_){toast('通信に失敗しました',false);b.disabled=false;b.textContent=old}});})();
+</script>
+<style>#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);max-width:90vw;padding:10px 16px;border-radius:12px;font-size:14px;font-weight:700;z-index:50;opacity:0;transition:opacity .3s;pointer-events:none}#toast.ok{background:#1f5f33;color:#fff}#toast.ng{background:#7a1f1f;color:#fff}button.btn{font:inherit;cursor:pointer;background:transparent;color:#fff;width:100%}</style>
 </body></html>`;
   return new Response(html, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow' } });
 }

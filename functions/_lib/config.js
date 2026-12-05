@@ -9,6 +9,8 @@ export const CONFIG = {
   CHECK_GID: 557000,               // 「確認用」タブ（ウェブに公開しておく）
   // 確認ページの「OK」「違う」ボタンの送り先（Apps Scriptをウェブアプリとしてデプロイしたときのアドレス）
   // アクセスできるのはRyuさん本人だけの設定なので、ここに書いても他の人は使えない
+  // 確認ページのボタン→Apps Script を裏で呼ぶときの合言葉（サーバー同士だけで使う）
+  ACT_KEY: '01Bs0qab-v6IDE7bclKx3BDF',
   CHECK_WEBAPP_URL: 'https://script.google.com/macros/s/AKfycbw-JYDcfBtoVts3iJGrToJZ3kpRGupJxtL-KWgy-XJZ9-trmTye6mwZjoHNbLt83lR_7w/exec',
 
   // false のあいだは、一般の人には準備中ページを見せ、検索にも載せない

@@ -255,8 +255,12 @@ function isVideoAvailable(url) {
 const SPREADSHEET_ID = '1G94Mw0RNNZ9VV5q-PRPlaCBVl1vE0Mtw04NSIc6rsSc';
 const CHECK_PAGE_URL = 'https://yachin-ikura.pages.dev/check';
 
+var JSON_MODE = false;
 function doGet(e) {
   const p = (e && e.parameter) || {};
+  JSON_MODE = p.format === 'json';
+  // 合言葉がないアクセスは受け付けない（確認ページのサーバーだけが知っている）
+  if (typeof YI_ACT_KEY !== 'undefined' && p.action && p.action !== 'add' && p.key !== YI_ACT_KEY) return resultPage_('合言葉がありません。確認ページから操作してください。', false);
   if (p.action === 'add') return addUrl_(String(p.url || ''));
   if (p.action === 'pick') return pick_(parseInt(p.row, 10), String(p.side || ''));
   if (p.action === 'asked' || p.action === 'info') return ownerAsk_(parseInt(p.row, 10), p.action, String(p.text || ''));
@@ -413,6 +417,7 @@ function ownerAsk_(row, kind, text) {
 }
 
 function resultPage_(message, ok, fromAdd, backUrl) {
+  if (JSON_MODE) return ContentService.createTextOutput(JSON.stringify({ ok: !!ok, message: String(message).replace(/<[^>]+>/g, '') })).setMimeType(ContentService.MimeType.JSON);
   const BACK = backUrl || CHECK_PAGE_URL;
   const safe = String(message).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const html = `<!doctype html><html><head><base target="_top"><meta name="viewport" content="width=device-width,initial-scale=1">
