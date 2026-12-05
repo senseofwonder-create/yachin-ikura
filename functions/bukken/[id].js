@@ -14,9 +14,9 @@ export async function onRequestGet({ params, request }) {
     ['敷金 / 礼金', `${p.deposit ?? '—'}ヶ月 / ${p.keyMoney ?? '—'}ヶ月`], ['間取り', p.plan || '—'],
     ['専有面積', p.area != null ? `${p.area}㎡` : '—'], ['築年数', p.age != null ? `築${p.age}年` : '—'],
     ['最寄駅', stationText(p) || '—'], ['所在地', p.address || '—'],
-    ['確認日', p.checkedAt || '—'], ['出典', p.sourceUrl ? `<a href="${esc(p.sourceUrl)}" target="_blank" rel="noopener nofollow">${p.ended ? '建物のページ（この部屋の募集は終了）' : '掲載サイト'}</a>` : '—'],
+    ['確認日', p.checkedAt || '—'], ['出典', p.sourceUrl ? `<a href="${esc(p.sourceUrl)}" target="_blank" rel="noopener nofollow">${p.ended ? '建物のページ（この部屋は募集終了の可能性）' : '掲載サイト'}</a>` : '—'],
   ];
-  const desc = `${p.name}の家賃は${fmtMan(p.rent)}（${p.plan}${p.station ? `・${p.station}駅` : ''}）。初期費用の目安は約${fmtMan(cost?.total)}。TikTokの部屋ツアー動画と一緒に紹介します。`;
+  const desc = p.rent == null ? `${p.name}（${p.plan}${p.station ? `・${p.station}駅` : ''}）。TikTokの部屋ツアー動画と、同じ建物で募集中の部屋へのリンクを紹介します。` : `${p.name}の家賃は${fmtMan(p.rent)}（${p.plan}${p.station ? `・${p.station}駅` : ''}）。初期費用の目安は約${fmtMan(cost?.total)}。TikTokの部屋ツアー動画と一緒に紹介します。`;
 
   const body = `
   <nav class="crumbs" aria-label="パンくずリスト"><a href="/">ホーム</a><span>›</span>${p.station ? `<span>${esc(p.station)}駅</span><span>›</span>` : ''}<span>${esc(p.name)}</span></nav>
@@ -24,10 +24,11 @@ export async function onRequestGet({ params, request }) {
   <p class="b-sub">${esc([stationText(p), p.plan, p.area != null ? `${p.area}㎡` : ''].filter(Boolean).join(' · '))}</p>
 
   <section class="b-card">
-    <div class="b-chiprow"><span><span class="chip">当サイト調べ</span>${p.ended ? '<span class="chip ended">募集終了</span>' : ''}</span><span>${esc(p.checkedAt)}時点</span></div>
-    ${p.ended ? '<p class="note">この部屋の募集は終了しています。家賃は募集していたときのものです。</p>' : ''}
-    <div class="b-rent"><strong>${fmtMan(p.rent)}</strong><span>管理費 ${p.fee != null ? fmtYen(p.fee) : '—'}</span></div>
-    <p class="b-cost">初期費用の目安 <strong>約${fmtMan(cost?.total)}</strong></p>
+    <div class="b-chiprow"><span><span class="chip">当サイト調べ</span>${p.ended ? '<span class="chip ended">募集終了の可能性</span>' : ''}</span><span>${esc(p.checkedAt)}時点</span></div>
+    ${p.ended ? `<p class="note">建物は特定できましたが、動画の部屋は募集が終わっている可能性があります。${p.rent != null ? '家賃は募集していたときの目安です。' : ''}同じ建物で今募集中の部屋は、下のボタンから見られます。</p>` : ''}
+    ${p.rent != null ? `<div class="b-rent"><strong>${fmtMan(p.rent)}</strong><span>管理費 ${p.fee != null ? fmtYen(p.fee) : '—'}</span></div>
+    <p class="b-cost">初期費用の目安 <strong>約${fmtMan(cost?.total)}</strong></p>` : '<div class="b-rent"><strong style="font-size:20px">家賃は建物のページで確認</strong></div>'}
+    ${p.ended && p.sourceUrl ? `<a class="b-bldg" href="${esc(p.sourceUrl)}" target="_blank" rel="noopener nofollow">この建物の募集中の部屋を見る</a>` : ''}
     <div class="b-actions">
       <button class="btn-ghost" id="likeBtn" type="button" data-id="${esc(p.id)}">いいね</button>
       <button class="btn-ghost" id="shareBtn" type="button">シェア</button>

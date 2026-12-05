@@ -69,7 +69,7 @@ function normalize(r) {
     walk: num(r.walk_min),
     address: r.address || '',
     sourceUrl: r.source_url || '',
-    // 出典が「建物のページ」＝部屋の募集はもう終わっている
+    // 出典が「建物のページ」＝建物までは特定、部屋は募集終了の可能性（家賃は空のこともある）
     ended: isBuildingPage(r.source_url),
     // 確認日が空なら、募集状況の確認日を使う（日付は 2026-12-04 の形にそろえる）
     checkedAt: String(r.checked_at || r.recruit_checked_at || r.published_at || '').replace(/\//g, '-'),
@@ -94,7 +94,7 @@ export async function loadProperties() {
   return rows.slice(1)
     .map(cols => Object.fromEntries(head.map((h, i) => [h, (cols[i] ?? '').trim()])))
     .map(normalize)
-    .filter(p => p.videoId && p.name && p.rent != null)
+    .filter(p => p.videoId && p.name && (p.rent != null || p.ended))
     .sort((a, b) => String(b.publishedAt).localeCompare(String(a.publishedAt)));
 }
 

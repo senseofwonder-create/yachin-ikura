@@ -45,12 +45,13 @@
         <div class="player-box" data-video="${esc(p.videoId)}"><span class="ph">読み込み中…</span></div>
         <section class="rent-card" aria-label="家賃情報">
           <div class="rent-main">
-            <div class="rent-meta"><span class="chip">当サイト調べ</span>${p.ended ? '<span class="chip ended">募集終了</span>' : ''}${p.checkedAt ? `${esc(p.checkedAt)}時点` : ''}</div>
+            <div class="rent-meta"><span class="chip">当サイト調べ</span>${p.ended ? '<span class="chip ended">募集終了の可能性</span>' : ''}${p.checkedAt ? `${esc(p.checkedAt)}時点` : ''}</div>
             <div class="rent-name">${esc(p.name)}</div>
-            <div class="rent-line"><strong>${man(p.rent)}${p.ended ? '<small class="was">（募集時）</small>' : ''}</strong><span>${esc([p.plan, stationText(p)].filter(Boolean).join(' · '))}</span></div>
+            <div class="rent-line"><strong>${p.rent == null ? '<small class="was">家賃は建物ページで</small>' : man(p.rent) + (p.ended ? '<small class="was">（募集時）</small>' : '')}</strong><span>${esc([p.plan, stationText(p)].filter(Boolean).join(' · '))}</span></div>
           </div>
           <button type="button" class="icon-btn like${liked.has(p.id) ? ' on' : ''}" aria-label="いいね" aria-pressed="${liked.has(p.id)}" data-like="${esc(p.id)}"><svg width="20" height="20" viewBox="0 0 24 24" stroke-width="1.8" aria-hidden="true">${HEART}</svg></button>
           <a class="detail-btn" href="/bukken/${encodeURIComponent(p.id)}">詳細</a>
+          ${p.ended && p.sourceUrl ? `<a class="bldg-btn" href="${esc(p.sourceUrl)}" target="_blank" rel="noopener nofollow">この建物の募集中の部屋を見る</a>` : ''}
         </section>
       </article>`).join('');
     // 1本目は画面の位置判定を待たずに、すぐ読み込み始める
@@ -186,8 +187,8 @@
   ];
   const SORTS = [
     ['new', '新着順', (a, b) => String(b.publishedAt).localeCompare(String(a.publishedAt))],
-    ['cheap', '家賃が安い順', (a, b) => a.rent - b.rent],
-    ['high', '家賃が高い順', (a, b) => b.rent - a.rent],
+    ['cheap', '家賃が安い順', (a, b) => (a.rent ?? 1e12) - (b.rent ?? 1e12)],
+    ['high', '家賃が高い順', (a, b) => (b.rent ?? -1) - (a.rent ?? -1)],
   ];
 
   function chips(el, list, current, key) {
@@ -223,7 +224,7 @@
         <div class="row">
           <button type="button" class="row-main" data-watch="${esc(p.id)}">
             <span class="row-thumb">${esc(p.plan)}<small>▶ 動画</small></span>
-            <span class="row-text"><b>${esc(p.name)}</b><strong>${man(p.rent)}</strong><span>${esc(stationText(p))}</span><small>${p.ended ? '<span class="chip ended">募集終了</span> ' : ''}当サイト調べ${p.checkedAt ? ` · ${esc(p.checkedAt)}時点` : ''}</small></span>
+            <span class="row-text"><b>${esc(p.name)}</b><strong>${p.rent == null ? '建物のみ' : man(p.rent)}</strong><span>${esc(stationText(p))}</span><small>${p.ended ? '<span class="chip ended">募集終了の可能性</span> ' : ''}当サイト調べ${p.checkedAt ? ` · ${esc(p.checkedAt)}時点` : ''}</small></span>
           </button>
           <button type="button" class="icon-btn like${liked.has(p.id) ? ' on' : ''}" aria-label="いいね" aria-pressed="${liked.has(p.id)}" data-like="${esc(p.id)}"><svg width="20" height="20" viewBox="0 0 24 24" stroke-width="1.8" aria-hidden="true">${HEART}</svg></button>
         </div>`).join('')}</div>`;

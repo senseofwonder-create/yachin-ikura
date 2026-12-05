@@ -140,3 +140,7 @@ button { font-family: inherit; color: inherit; }
 
 .chip.ended { background: #45181a; color: #ff8a80; margin-left: 4px; }
 .was { font-size: 11px; font-weight: 400; color: #bbb; margin-left: 2px; }
+
+.bldg-btn{flex-basis:100%;display:block;text-align:center;margin-top:8px;padding:11px 12px;border-radius:10px;background:#fff;color:#111;font-weight:700;font-size:14px;text-decoration:none}
+.rent-card{flex-wrap:wrap}
+.b-bldg{display:block;text-align:center;margin:12px 0 0;padding:13px;border-radius:12px;background:#fff;color:#111;font-weight:700;text-decoration:none}
