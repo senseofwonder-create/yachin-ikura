@@ -46,7 +46,7 @@ export async function onRequestGet({ request }) {
         <button type="button" class="btn" data-copy="詳細希望">「詳細希望」をコピー</button>
       </div>
       ${app ? `<div class="btns">
-        <button type="button" class="btn ${r.asked ? '' : 'ok'} act" data-action="asked" data-row="${esc(r.row)}">${r.asked ? '「コメント済み」を外す' : 'コメントした'}</button>
+        <button type="button" class="btn ${r.asked ? '' : 'ok'} act" data-action="asked" data-row="${esc(r.row)}" data-on="${r.asked ? '0' : '1'}">${r.asked ? '「コメント済み」を外す' : 'コメントした'}</button>
       </div>
       <form class="info" data-row="${esc(r.row)}">
         <textarea name="text" rows="2" placeholder="投稿者から聞いた建物名・住所・家賃など">${''}</textarea>
@@ -77,10 +77,12 @@ main{padding:12px;display:grid;gap:12px;max-width:900px;margin:0 auto}
 <nav>${tabLink('todo', 'まだ聞いていない')}${tabLink('asked', 'コメント済み')}${tabLink('got', '情報をもらった')}<a href="/check">確認ページへ</a></nav></header>
 <main>${error ? `<p class="err">${esc(error)}</p>` : cards || '<p class="empty">ここに表示する動画はありません。</p>'}</main>
 <script>
+const DK='yi_done';const dget=()=>{try{return JSON.parse(localStorage.getItem(DK)||'{}')}catch(_){return{}}};const dset=(row)=>{try{const d=dget(),n=Date.now();for(const k in d)if(n-d[k]>20*60e3)delete d[k];d[row]=n;localStorage.setItem(DK,JSON.stringify(d))}catch(_){}};
+(()=>{const d=dget(),n=Date.now();document.querySelectorAll('[data-row]').forEach(el=>{const t=d[el.dataset.row];if(t&&n-t<20*60e3){const a=el.closest('article');if(a)a.remove()}})})();
 const toast=(m,ok)=>{let t=document.getElementById('toast');if(!t){t=document.createElement('div');t.id='toast';document.body.appendChild(t)}t.textContent=m;t.className=ok?'ok':'ng';t.style.opacity=1;clearTimeout(t._h);t._h=setTimeout(()=>t.style.opacity=0,2600)};
 const send=async(body,el,card)=>{el.disabled=true;const old=el.textContent;el.textContent='送信中…';try{const r=await fetch('/api/act',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});const j=await r.json();
-if(j.ok){toast(j.message||'記録しました',true);card.style.transition='opacity .4s';card.style.opacity=0;setTimeout(()=>card.remove(),450)}else if(j.needAuth){location.href='/api/act?'+new URLSearchParams(Object.entries(body).filter(([,v])=>v))}else{toast(j.message||'うまくいきませんでした',false);el.disabled=false;el.textContent=old}}catch(_){toast('通信に失敗しました',false);el.disabled=false;el.textContent=old}};
-document.addEventListener('click',e=>{const b=e.target.closest('button.act');if(!b)return;e.preventDefault();send({action:b.dataset.action,row:b.dataset.row},b,b.closest('article'))});
+if(j.ok){toast(j.message||(body.action==='info'?'情報を記録しました。調べ直しに回します':'「'+old+'」で記録しました'),true);dset(body.row);card.style.transition='opacity .4s';card.style.opacity=0;setTimeout(()=>card.remove(),450)}else if(j.needAuth){location.href='/api/act?'+new URLSearchParams(Object.entries(body).filter(([,v])=>v))}else{toast(j.message||'うまくいきませんでした',false);el.disabled=false;el.textContent=old}}catch(_){toast('通信に失敗しました',false);el.disabled=false;el.textContent=old}};
+document.addEventListener('click',e=>{const b=e.target.closest('button.act');if(!b)return;e.preventDefault();send({action:b.dataset.action,row:b.dataset.row,on:b.dataset.on},b,b.closest('article'))});
 document.querySelectorAll('form.info').forEach(f=>f.addEventListener('submit',e=>{e.preventDefault();const t=f.querySelector('textarea').value.trim();if(!t){toast('情報を書いてください',false);return}send({action:'info',row:f.dataset.row,text:t},f.querySelector('button'),f.closest('article'))}));
 </script><style>#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);max-width:90vw;padding:10px 16px;border-radius:12px;font-size:14px;font-weight:700;z-index:50;opacity:0;transition:opacity .3s;pointer-events:none}#toast.ok{background:#1f5f33}#toast.ng{background:#7a1f1f}</style>
 <script>document.querySelectorAll('[data-copy]').forEach(b=>b.addEventListener('click',async()=>{try{await navigator.clipboard.writeText(b.dataset.copy);const t=b.textContent;b.textContent='コピーしました';setTimeout(()=>b.textContent=t,1500)}catch(e){}}));</script>

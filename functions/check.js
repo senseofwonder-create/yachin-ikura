@@ -199,11 +199,13 @@ document.querySelectorAll('.pics:not(.st)').forEach(b=>io.observe(b));
 document.querySelectorAll('.pics.st').forEach(box=>box.querySelectorAll('img').forEach(im=>im.addEventListener('click',()=>{cur=[...box.querySelectorAll('img')].map(x=>x.src);idx=cur.indexOf(im.src);show();})));
 }</script>
 <script>
+const DK='yi_done';const dget=()=>{try{return JSON.parse(localStorage.getItem(DK)||'{}')}catch(_){return{}}};const dset=(row)=>{try{const d=dget(),n=Date.now();for(const k in d)if(n-d[k]>20*60e3)delete d[k];d[row]=n;localStorage.setItem(DK,JSON.stringify(d))}catch(_){}};
+(()=>{const d=dget(),n=Date.now();document.querySelectorAll('[data-row]').forEach(el=>{const t=d[el.dataset.row];if(t&&n-t<20*60e3){const a=el.closest('article');if(a)a.remove()}})})();
 (()=>{const toast=(m,ok)=>{let t=document.getElementById('toast');if(!t){t=document.createElement('div');t.id='toast';document.body.appendChild(t)}t.textContent=m;t.className=ok?'ok':'ng';t.style.opacity=1;clearTimeout(t._h);t._h=setTimeout(()=>t.style.opacity=0,2600)};
 document.addEventListener('click',async e=>{const b=e.target.closest('button.act');if(!b)return;e.preventDefault();if(b.dataset.confirm&&!confirm(b.dataset.confirm))return;
 const card=b.closest('article');const body={action:b.dataset.action,row:b.dataset.row,side:b.dataset.side};b.disabled=true;const old=b.textContent;b.textContent='送信中…';
 try{const r=await fetch('/api/act',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});const j=await r.json();
-if(j.ok){toast(j.message||'記録しました',true);if(card){card.style.transition='opacity .4s, max-height .5s';card.style.overflow='hidden';card.style.maxHeight=card.offsetHeight+'px';requestAnimationFrame(()=>{card.style.opacity=0;card.style.maxHeight='0px'});setTimeout(()=>card.remove(),550)}}
+if(j.ok){toast(j.message||'「'+old+'」で記録しました',true);dset(body.row);if(card){card.style.transition='opacity .4s, max-height .5s';card.style.overflow='hidden';card.style.maxHeight=card.offsetHeight+'px';requestAnimationFrame(()=>{card.style.opacity=0;card.style.maxHeight='0px'});setTimeout(()=>card.remove(),550)}}
 else if(j.needAuth){location.href='/api/act?'+new URLSearchParams(Object.entries(body).filter(([,v])=>v))}
 else{toast(j.message||'うまくいきませんでした',false);b.disabled=false;b.textContent=old}}catch(_){toast('通信に失敗しました',false);b.disabled=false;b.textContent=old}});})();
 </script>

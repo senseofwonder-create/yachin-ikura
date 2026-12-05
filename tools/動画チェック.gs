@@ -39,9 +39,11 @@ const PORTALS = /^https?:\/\/([a-z0-9-]+\.)*(suumo\.jp|homes\.co\.jp|athome\.co\
 /** 最初に1回だけ実行：自動の仕組みを設定して、すぐに1回確認する */
 function はじめに実行() {
   ScriptApp.getProjectTriggers().forEach(t => ScriptApp.deleteTrigger(t));
-  ScriptApp.newTrigger('checkVideos').timeBased().everyHours(6).create();
+  ScriptApp.newTrigger('checkVideos').timeBased().everyMinutes(5).create();
   ScriptApp.newTrigger('whenEdited').forSpreadsheet(SpreadsheetApp.getActive()).onEdit().create();
-  checkVideos();
+  PropertiesService.getScriptProperties().setProperty('trigger_v', '2');
+  PropertiesService.getScriptProperties().setProperty('last_heavy_check', String(Date.now()));
+  checkVideosNow_();
 }
 
 /** URL列に貼った短いURLを、その場で長いURLに書き換える */
@@ -82,6 +84,52 @@ function fillPosters_(sheet) {
 
 /** すべての行のURLを整えて、動画が見られるかを確認する */
 function checkVideos() {
+  // 5分ごとに動く：確認ページで押されたボタンをシートに書く。動画と掲載ページの確認は6時間ごと（メニューから押したときは毎回）
+  ensureFastTrigger_();
+  try { pullActions_(); } catch (err) { console.log('pullActions_: ' + err); }
+  let manual = false;
+  try { SpreadsheetApp.getUi(); manual = true; } catch (_) {}
+  const props = PropertiesService.getScriptProperties();
+  const last = Number(props.getProperty('last_heavy_check') || 0);
+  if (!manual && Date.now() - last < 6 * 3600 * 1000 - 60 * 1000) return;
+  props.setProperty('last_heavy_check', String(Date.now()));
+  checkVideosNow_();
+}
+
+/** 自動実行を「5分ごと」にそろえる（1回だけ実行される） */
+function ensureFastTrigger_() {
+  const props = PropertiesService.getScriptProperties();
+  if (props.getProperty('trigger_v') === '2') return;
+  const triggers = ScriptApp.getProjectTriggers();
+  triggers.filter(t => t.getHandlerFunction() === 'checkVideos').forEach(t => ScriptApp.deleteTrigger(t));
+  ScriptApp.newTrigger('checkVideos').timeBased().everyMinutes(5).create();
+  if (!triggers.some(t => t.getHandlerFunction() === 'whenEdited')) ScriptApp.newTrigger('whenEdited').forSpreadsheet(SpreadsheetApp.openById(SPREADSHEET_ID)).onEdit().create();
+  props.setProperty('trigger_v', '2');
+}
+
+/** 確認ページ・投稿者に聞くページで押されたボタンを取りに行って、シートに書く */
+function pullActions_() {
+  if (typeof YI_ACT_KEY === 'undefined') return;
+  const base = 'https://yachin-ikura.pages.dev/api/act-queue';
+  const res = UrlFetchApp.fetch(base, { headers: { 'X-YI-Act-Key': YI_ACT_KEY }, muteHttpExceptions: true });
+  if (res.getResponseCode() !== 200) return;
+  const items = (JSON.parse(res.getContentText()).items) || [];
+  if (!items.length) return;
+  const done = [];
+  JSON_MODE = true;
+  items.forEach(it => {
+    try {
+      const row = parseInt(it.row, 10);
+      if (it.action === 'pick') pick_(row, String(it.side || ''));
+      else if (it.action === 'asked' || it.action === 'info') ownerAsk_(row, it.action, String(it.text || ''), it.on);
+      done.push(it.id);
+    } catch (err) { console.log('action ' + it.id + ': ' + err); }
+  });
+  JSON_MODE = false;
+  if (done.length) UrlFetchApp.fetch(base, { method: 'post', contentType: 'application/json', headers: { 'X-YI-Act-Key': YI_ACT_KEY }, payload: JSON.stringify({ done }), muteHttpExceptions: true });
+}
+
+function checkVideosNow_() {
   const sheet = SpreadsheetApp.getActive().getSheetByName(SHEET_NAME);
   const lastRow = sheet.getLastRow();
   if (lastRow < 2) return;
@@ -263,7 +311,8 @@ function doGet(e) {
   if (typeof YI_ACT_KEY !== 'undefined' && p.action && p.action !== 'add' && p.key !== YI_ACT_KEY) return resultPage_('合言葉がありません。確認ページから操作してください。', false);
   if (p.action === 'add') return addUrl_(String(p.url || ''));
   if (p.action === 'pick') return pick_(parseInt(p.row, 10), String(p.side || ''));
-  if (p.action === 'asked' || p.action === 'info') return ownerAsk_(parseInt(p.row, 10), p.action, String(p.text || ''));
+  try { ensureFastTrigger_(); } catch (_) {}
+  if (p.action === 'asked' || p.action === 'info') return ownerAsk_(parseInt(p.row, 10), p.action, String(p.text || ''), p.on);
   const row = parseInt(p.row, 10);
   const action = p.action;
   if (!row || row < 2 || (action !== 'ok' && action !== 'ng')) {
@@ -386,7 +435,7 @@ function addUrl_(raw) {
 }
 
 /** 投稿者への問い合わせ：asked＝コメントした印（もう一度押すと外す）、info＝投稿者から聞いた物件情報を書く */
-function ownerAsk_(row, kind, text) {
+function ownerAsk_(row, kind, text, on) {
   const back = CHECK_PAGE_URL.replace(/\/check.*$/, '/ask');
   if (!row || row < 2) return resultPage_('うまく受け取れませんでした。', false, false, back);
   const lock = LockService.getScriptLock();
@@ -399,7 +448,9 @@ function ownerAsk_(row, kind, text) {
     if (kind === 'asked') {
       const c = col('投稿者に問い合わせ');
       const cell = sheet.getRange(row, c);
-      const was = String(cell.getValue());
+      // on が '1' なら付ける、'0' なら外す（指定がなければ切り替え）
+      const was = on === '1' ? '' : on === '0' ? 'x' : String(cell.getValue());
+      if (on === '1' && String(cell.getValue())) return resultPage_(`${row}行目はもう「コメント済み」です。`, true, false, back);
       cell.setValue(was ? '' : 'コメント済み（' + today + '）');
       return resultPage_(was ? `${row}行目の「コメント済み」を外しました。` : `${row}行目を「コメント済み」にしました。`, true, false, back);
     }
