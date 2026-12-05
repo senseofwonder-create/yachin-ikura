@@ -77,7 +77,7 @@ export async function onRequestGet({ request, env }) {
       <p class="nm">${esc(name || '（物件名なし）')} ${confBadge(conf)}</p>
       ${(u && isBuildingPage(u)) || /建物のみ/.test(name || '') ? '<p class="bldg">建物までは特定。動画の部屋は募集終了の可能性あり（リンク先は建物のページ）</p>' : ''}
       ${u ? `<div class="pics" data-src="${esc(u)}"><span class="mut">写真を読み込み中…</span></div>
-      <a class="btn" href="${esc(u)}" target="_blank" rel="noopener">${esc(portal(u))}を開く</a>` : '<p class="mut">URLなし</p>'}
+      <a class="btn" href="${esc(u)}" target="_blank" rel="noopener">${esc(portal(u))}を開く</a>` : '<p class="warnbox">ポータルのリンクがまだありません（AIが建物のページを探して追加します）</p>'}
       ${ev ? `<details><summary>根拠</summary><p>${esc(ev)}</p></details>` : ''}
     </section>`;
   };
@@ -128,7 +128,7 @@ export async function onRequestGet({ request, env }) {
 :root{--a:#E8453C;--card:#141414;--line:#2a2a2a;--sub:#bbb;--mut:#8a8a8a}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:#000;color:#fff;font:15px/1.6 -apple-system,"Hiragino Sans",sans-serif}
-header{position:sticky;top:0;z-index:5;background:#000;border-bottom:1px solid var(--line);padding:10px 14px}
+header{position:relative;background:#000;border-bottom:1px solid var(--line);padding:10px 14px}
 header h1{margin:0 0 6px;font-size:17px}header h1 span{color:var(--a)}
 nav{display:flex;gap:6px;flex-wrap:wrap}nav a{color:#ddd;text-decoration:none;border:1px solid #444;border-radius:16px;padding:4px 12px;font-size:13px}nav a.on{background:#fff;color:#111;border-color:#fff}
 main{padding:12px;display:grid;gap:14px;max-width:1100px;margin:0 auto}
@@ -156,18 +156,19 @@ details{background:#0d0d0d;border:1px solid var(--line);border-radius:10px;paddi
 .mut{color:var(--mut);font-size:13px;margin:4px 0}.q{margin:6px 0;font-weight:700}.cur{margin-top:8px}
 @media(min-width:900px){.two{grid-template-columns:1fr 1fr}}
 .empty,.err{color:var(--sub);text-align:center;padding:40px 10px}.err{color:#ff8a80}
-.v{position:sticky;top:164px;z-index:2}.v iframe{max-height:46vh}
+.v{position:static}.v iframe{max-height:60vh}
 .pics{display:flex;gap:4px;overflow-x:auto;margin:0 0 8px;padding-bottom:4px;scroll-snap-type:x mandatory}.pics img{height:150px;width:auto;border-radius:6px;flex:none;scroll-snap-align:start;cursor:zoom-in;background:#222}
-.pn{display:flex;gap:6px;overflow-x:auto;margin-top:6px;white-space:nowrap;align-items:center}.pn span{font-size:12px;color:var(--mut)}.pn a{color:#ccc;text-decoration:none;border:1px solid #333;border-radius:14px;padding:2px 10px;font-size:12px}.pn a.on{background:#E8453C;border-color:#E8453C;color:#fff}
+.pn{display:flex;flex-wrap:nowrap;gap:6px;overflow-x:auto;margin-top:6px;white-space:nowrap;align-items:center;-webkit-overflow-scrolling:touch;scrollbar-width:none}.pn::-webkit-scrollbar{display:none}.pn a,.pn span{flex:none}
+.flt{margin-top:8px;background:#0d0d0d;border:1px solid var(--line);border-radius:10px;padding:6px 10px}.flt summary{font-size:13px;color:#ddd;cursor:pointer}.flt summary b{color:#ff8a80;font-weight:700}.pn span{font-size:12px;color:var(--mut)}.pn a{color:#ccc;text-decoration:none;border:1px solid #333;border-radius:14px;padding:2px 10px;font-size:12px}.pn a.on{background:#E8453C;border-color:#E8453C;color:#fff}
 .pg{display:flex;gap:8px;align-items:center;justify-content:center;flex-wrap:wrap;color:var(--sub);font-size:13px}.pg .btn{flex:0 1 160px}
 .fr{padding:6px 6px 8px;background:#111}.fr p{margin:0 0 4px;font-size:12px;color:var(--sub)}.pics.st img{height:120px}
 .bldg{margin:-4px 0 8px;padding:6px 8px;border-radius:8px;background:#2a2412;color:#f2cf5b;font-size:12px;font-weight:700}
 .warnbox{background:#45181a;color:#ffb4ae;border-radius:10px;padding:8px 10px;font-size:13px;margin:6px 0}
 #lb{position:fixed;inset:0;background:rgba(0,0,0,.92);z-index:50;display:none;align-items:center;justify-content:center;flex-direction:column}#lb.on{display:flex}#lb img{max-width:100vw;max-height:82vh;object-fit:contain}#lb p{color:#ccc;font-size:13px;margin:8px}
-@media(min-width:760px){.fc{max-height:none}.c{grid-template-columns:340px 1fr}.v{position:relative;top:0}.v iframe{max-height:none;position:sticky;top:90px}.pics img{height:190px}}
+@media(min-width:760px){.fc{max-height:none}.c{grid-template-columns:340px 1fr}.v{position:relative;top:0}.v iframe{max-height:none;position:sticky;top:16px}.pics img{height:190px}}
 </style></head><body>
 <header><h1>確認ページ <span>（Ryuさん専用）</span></h1>
-<nav>${tab('todo', 'まだ判定していない')}${tab('done', '判定済み')}${tab('all', 'すべて')}<a href="/add" style="border-color:#E8453C;color:#ff8a80">＋ 動画を追加</a></nav>${posterNav}${periodNav}${confNav}</header>
+<nav>${tab('todo', 'まだ判定していない')}${tab('done', '判定済み')}${tab('all', 'すべて')}<a href="/add" style="border-color:#E8453C;color:#ff8a80">＋ 動画を追加</a></nav><details class="flt"><summary>絞り込み：<b>${esc([poster || '全員', mon ? '直近' + mon + 'ヶ月' : '全期間', conf ? '確度 ' + conf : '全確度', order === 'new' ? '行の順' : '確度の高い順'].join('・'))}</b>（タップで変更）</summary>${posterNav}${periodNav}${confNav}</details></header>
 <main>${error ? `<p class="err">${esc(error)}</p>` : (cards ? cards + pager : '<p class="empty">ここに表示する物件はありません。</p>')}</main>
 <div id="lb"><img alt=""><p>写真をタップで閉じる／左右にスワイプで次の写真</p></div>
 <script>{
