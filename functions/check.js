@@ -60,7 +60,7 @@ export async function onRequestGet({ request, env }) {
   const months = v => (v === '' ? '—' : `${v}ヶ月`);
   const sheetLink = row => `https://docs.google.com/spreadsheets/d/${CONFIG.SHEET_ID}/edit#gid=${CONFIG.SHEET_LIST_GID}&range=F${encodeURIComponent(row)}`;
   const host = u => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch (_) { return ''; } };
-  const portal = u => isBuildingPage(u) ? '建物ページ（募集終了）' : ({ 'suumo.jp': 'SUUMO', 'homes.co.jp': "HOME'S", 'athome.co.jp': 'at home', 'chintai.net': 'CHINTAI' }[host(u)] || host(u) || '出典');
+  const portal = u => isBuildingPage(u) ? '建物のページ' : ({ 'suumo.jp': 'SUUMO', 'homes.co.jp': "HOME'S", 'athome.co.jp': 'at home', 'chintai.net': 'CHINTAI' }[host(u)] || host(u) || '出典');
   const stateBadge = s => s ? `<span class="b ${/掲載中/.test(s) ? 'ok' : /終了|見つから/.test(s) ? 'ng' : 'warn'}">${esc(s)}</span>` : '';
   const confBadge = c => c ? `<span class="b ${c === '高' ? 'ok' : c === '中' ? 'warn' : 'ng'}">確度 ${esc(c)}</span>` : '';
 
@@ -75,6 +75,7 @@ export async function onRequestGet({ request, env }) {
     if (!conf && !u && !name) return `<section class="ans none"><h3>${who}の答え</h3><p class="mut">まだ調べていません</p></section>`;
     return `<section class="ans ${r.adopted === who ? 'picked' : ''}"><h3>${who}の答え${r.adopted === who ? ' <span class="b ok">採用</span>' : ''}</h3>
       <p class="nm">${esc(name || '（物件名なし）')} ${confBadge(conf)}</p>
+      ${(u && isBuildingPage(u)) || /建物のみ/.test(name || '') ? '<p class="bldg">建物までは特定。動画の部屋は募集終了の可能性あり（リンク先は建物のページ）</p>' : ''}
       ${u ? `<div class="pics" data-src="${esc(u)}"><span class="mut">写真を読み込み中…</span></div>
       <a class="btn" href="${esc(u)}" target="_blank" rel="noopener">${esc(portal(u))}を開く</a>` : '<p class="mut">URLなし</p>'}
       ${ev ? `<details><summary>根拠</summary><p>${esc(ev)}</p></details>` : ''}
@@ -89,7 +90,7 @@ export async function onRequestGet({ request, env }) {
     <div class="v">${r.video_id ? `<div class="vw"><button type="button" class="fc" data-id="${esc(r.video_id)}"><img class="cv" loading="lazy" alt="" src="/api/cover?id=${esc(r.video_id)}&amp;u=${encodeURIComponent(posterOf(r))}" onerror="this.remove()"><span class="ov"><span class="pl">▶</span><small>タップで再生</small></span></button>
       <a class="tt" href="${esc(r.tiktok_url || 'https://www.tiktok.com/@/video/' + r.video_id)}" target="_blank" rel="noopener">TikTokで開く</a>${frames[r.video_id] ? `<div class="fr"><p>動画の場面（${frames[r.video_id]}枚・タップで拡大）</p><div class="pics st">${Array.from({ length: frames[r.video_id] }, (_, i) => `<img loading="lazy" alt="" src="/frames/${esc(r.video_id)}/${i + 1}.jpg">`).join('')}</div></div>` : ''}</div>` : '<p class="ph">動画IDなし</p>'}</div>
     <div class="i">
-      <div class="top"><span class="row">${esc(r.row)}行目${postedAt(r) ? '・投稿 ' + ymd(postedAt(r)) : ''}</span>${cmpBadge(r.compare)}${stateBadge(r.listing_state)}${r.adopted ? `<span class="b ok">判定：${esc(r.adopted)}</span>` : (/^true$/i.test(r.ryu_checked) ? '<span class="b ok">確認済み</span>' : '')}</div>
+      <div class="top"><span class="row">${esc(r.row)}行目${postedAt(r) ? '・投稿 ' + ymd(postedAt(r)) : ''}</span>${cmpBadge(r.compare)}${stateBadge(r.listing_state)}${isBuildingPage(r.source_url) ? '<span class="b warn">建物のみ・部屋は募集終了の可能性</span>' : ''}${r.adopted ? `<span class="b ok">判定：${esc(r.adopted)}</span>` : (/^true$/i.test(r.ryu_checked) ? '<span class="b ok">確認済み</span>' : '')}</div>
       ${doubt(r) ? '<p class="warnbox">見直しで「違う可能性」が見つかりました。写真を見比べて、違っていれば下の「やっぱり違う」を押してください。</p>' : ''}
       <div class="two">${side(r, 'Claude')}${side(r, 'Muse')}</div>
       ${app && !checked(r) && (hasC(r) || hasM(r)) ? `<p class="q">動画に合っているのはどちら？</p><div class="judge">
@@ -160,6 +161,7 @@ details{background:#0d0d0d;border:1px solid var(--line);border-radius:10px;paddi
 .pn{display:flex;gap:6px;overflow-x:auto;margin-top:6px;white-space:nowrap;align-items:center}.pn span{font-size:12px;color:var(--mut)}.pn a{color:#ccc;text-decoration:none;border:1px solid #333;border-radius:14px;padding:2px 10px;font-size:12px}.pn a.on{background:#E8453C;border-color:#E8453C;color:#fff}
 .pg{display:flex;gap:8px;align-items:center;justify-content:center;flex-wrap:wrap;color:var(--sub);font-size:13px}.pg .btn{flex:0 1 160px}
 .fr{padding:6px 6px 8px;background:#111}.fr p{margin:0 0 4px;font-size:12px;color:var(--sub)}.pics.st img{height:120px}
+.bldg{margin:-4px 0 8px;padding:6px 8px;border-radius:8px;background:#2a2412;color:#f2cf5b;font-size:12px;font-weight:700}
 .warnbox{background:#45181a;color:#ffb4ae;border-radius:10px;padding:8px 10px;font-size:13px;margin:6px 0}
 #lb{position:fixed;inset:0;background:rgba(0,0,0,.92);z-index:50;display:none;align-items:center;justify-content:center;flex-direction:column}#lb.on{display:flex}#lb img{max-width:100vw;max-height:82vh;object-fit:contain}#lb p{color:#ccc;font-size:13px;margin:8px}
 @media(min-width:760px){.fc{max-height:none}.c{grid-template-columns:340px 1fr}.v{position:relative;top:0}.v iframe{max-height:none;position:sticky;top:90px}.pics img{height:190px}}
