@@ -45,17 +45,25 @@ export async function onRequestGet({ request, env }) {
   const RANK = { '高': 3, '中': 2, '低': 1, '特定できず': 0 };
   const best = r => Math.max(RANK[r.c_conf] ?? -1, RANK[r.m_conf] ?? -1);
   const LABEL = { 3: '高', 2: '中', 1: '低', 0: '特定できず', '-1': 'まだ' };
+  // 分析のそろい具合：両方終わった／片方だけ／まだ（「調査中」は終わっていない扱い）
+  const fin = (r, k) => !!r[k + '_conf'] && !/調査中/.test(r[k + '_conf']);
+  const nDone = r => (fin(r, 'c') ? 1 : 0) + (fin(r, 'm') ? 1 : 0);
+  const DONE_KEY = { 2: 'both', 1: 'one', 0: 'none' };
+  const ana = url.searchParams.get('a') || '';
   const conf = url.searchParams.get('c') || '';
   const order = url.searchParams.get('o') || '';
   const confCounts = {};
   byPoster.filter(inTab).forEach(r => { const k = LABEL[best(r)]; confCounts[k] = (confCounts[k] || 0) + 1; });
-  const filtered = byPoster.filter(inTab).filter(r => !conf || LABEL[best(r)] === conf);
-  if (order !== 'new') filtered.sort((a, b) => best(b) - best(a) || (Number(a.row) - Number(b.row)));
+  const anaCounts = { both: 0, one: 0, none: 0 };
+  byPoster.filter(inTab).forEach(r => { anaCounts[DONE_KEY[nDone(r)]]++; });
+  const filtered = byPoster.filter(inTab).filter(r => !conf || LABEL[best(r)] === conf).filter(r => !ana || DONE_KEY[nDone(r)] === ana);
+  // ふだんの並び：ClaudeとMuseの両方が終わったもの → 片方 → まだ、の順。その中で確度の高い順
+  if (order !== 'new') filtered.sort((a, b) => nDone(b) - nDone(a) || best(b) - best(a) || (Number(a.row) - Number(b.row)));
   const pages = Math.max(1, Math.ceil(filtered.length / PER));
   const list = filtered.slice((Math.min(page, pages) - 1) * PER, Math.min(page, pages) * PER);
   const posterCounts = {};
   rows.filter(r => inTab(r) && inPeriod(r)).forEach(r => { const k = posterOf(r); posterCounts[k] = (posterCounts[k] || 0) + 1; });
-  const qs = o => '?' + new URLSearchParams(Object.entries({ show, p: poster, m: mon || '', c: conf, o: order, ...o }).filter(([, v]) => v !== '' && v != null)).toString();
+  const qs = o => '?' + new URLSearchParams(Object.entries({ show, p: poster, m: mon || '', a: ana, c: conf, o: order, ...o }).filter(([, v]) => v !== '' && v != null)).toString();
 
   const yen = v => { const n = Number(String(v).replace(/[^\d.]/g, '')); return v && Number.isFinite(n) ? n.toLocaleString('ja-JP') + '円' : '—'; };
   const months = v => (v === '' ? '—' : `${v}ヶ月`);
@@ -121,7 +129,8 @@ export async function onRequestGet({ request, env }) {
   const tab = (key, label) => `<a href="${esc(qs({ show: key, page: '' }))}" class="${show === key ? 'on' : ''}">${label}（${counts[key]}）</a>`;
   const posterNav = Object.keys(posterCounts).length ? `<nav class="pn"><span>投稿者：</span><a href="${esc(qs({ p: '', page: '' }))}" class="${!poster ? 'on' : ''}">すべて</a>${Object.entries(posterCounts).sort((a, b) => b[1] - a[1]).map(([k, n]) => `<a href="${esc(qs({ p: k, page: '' }))}" class="${poster === k ? 'on' : ''}">${esc(k)}（${n}）</a>`).join('')}</nav>` : '';
   const periodNav = `<nav class="pn"><span>投稿日：</span>${[['', 'すべて'], [1, '1ヶ月'], [2, '2ヶ月'], [3, '3ヶ月'], [4, '4ヶ月'], [6, '半年'], [12, '1年']].map(([v, l]) => `<a href="${esc(qs({ m: v, page: '' }))}" class="${String(mon || '') === String(v) ? 'on' : ''}">${v ? '直近' + l : l}</a>`).join('')}</nav>`;
-  const confNav = `<nav class="pn"><span>確度：</span>${[['', 'すべて'], ['高', '高'], ['中', '中'], ['低', '低'], ['特定できず', '特定できず'], ['まだ', 'まだ調べていない']].map(([v, l]) => `<a href="${esc(qs({ c: v, page: '' }))}" class="${conf === v ? 'on' : ''}">${l}${v ? '（' + (confCounts[v] || 0) + '）' : ''}</a>`).join('')}<span style="margin-left:8px">並び：</span><a href="${esc(qs({ o: '', page: '' }))}" class="${order !== 'new' ? 'on' : ''}">確度の高い順</a><a href="${esc(qs({ o: 'new', page: '' }))}" class="${order === 'new' ? 'on' : ''}">行の順</a></nav>`;
+  const anaNav = `<nav class="pn ana"><span>分析：</span>${[['both', '両方終わった'], ['one', '片方だけ'], ['none', 'まだ'], ['', 'すべて']].map(([v, l]) => `<a href="${esc(qs({ a: v, page: '' }))}" class="${ana === v ? 'on' : ''}">${l}${v ? '（' + anaCounts[v] + '）' : ''}</a>`).join('')}</nav>`;
+  const confNav = `<nav class="pn"><span>確度：</span>${[['', 'すべて'], ['高', '高'], ['中', '中'], ['低', '低'], ['特定できず', '特定できず'], ['まだ', 'まだ調べていない']].map(([v, l]) => `<a href="${esc(qs({ c: v, page: '' }))}" class="${conf === v ? 'on' : ''}">${l}${v ? '（' + (confCounts[v] || 0) + '）' : ''}</a>`).join('')}<span style="margin-left:8px">並び：</span><a href="${esc(qs({ o: '', page: '' }))}" class="${order !== 'new' ? 'on' : ''}">両方終わった・確度の高い順</a><a href="${esc(qs({ o: 'new', page: '' }))}" class="${order === 'new' ? 'on' : ''}">行の順</a></nav>`;
   const pager = pages > 1 ? `<div class="pg">${page > 1 ? `<a class="btn" href="${esc(qs({ page: page - 1 }))}">← 前の${PER}件</a>` : ''}<span>${Math.min(page, pages)} / ${pages}ページ（${filtered.length}件）</span>${page < pages ? `<a class="btn" href="${esc(qs({ page: page + 1 }))}">次の${PER}件 →</a>` : ''}</div>` : '';
   const html = `<!doctype html><html lang="ja"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -163,7 +172,7 @@ details{background:#0d0d0d;border:1px solid var(--line);border-radius:10px;paddi
 .v{position:static}.v iframe{max-height:60vh}
 .pics{display:flex;gap:4px;overflow-x:auto;margin:0 0 8px;padding-bottom:4px;scroll-snap-type:x mandatory}.pics img{height:150px;width:auto;border-radius:6px;flex:none;scroll-snap-align:start;cursor:zoom-in;background:#222}
 .pn{display:flex;flex-wrap:nowrap;gap:6px;overflow-x:auto;margin-top:6px;white-space:nowrap;align-items:center;-webkit-overflow-scrolling:touch;scrollbar-width:none}.pn::-webkit-scrollbar{display:none}.pn a,.pn span{flex:none}
-.flt{margin-top:8px;background:#0d0d0d;border:1px solid var(--line);border-radius:10px;padding:6px 10px}.flt summary{font-size:13px;color:#ddd;cursor:pointer}.flt summary b{color:#ff8a80;font-weight:700}.pn span{font-size:12px;color:var(--mut)}.pn a{color:#ccc;text-decoration:none;border:1px solid #333;border-radius:14px;padding:2px 10px;font-size:12px}.pn a.on{background:#E8453C;border-color:#E8453C;color:#fff}
+.flt{margin-top:8px;background:#0d0d0d;border:1px solid var(--line);border-radius:10px;padding:6px 10px}.flt summary{font-size:13px;color:#ddd;cursor:pointer}.flt summary b{color:#ff8a80;font-weight:700}.pn span{font-size:12px;color:var(--mut)}.pn.ana{margin-top:8px}.pn.ana a{font-size:13px;padding:4px 12px}.pn a{color:#ccc;text-decoration:none;border:1px solid #333;border-radius:14px;padding:2px 10px;font-size:12px}.pn a.on{background:#E8453C;border-color:#E8453C;color:#fff}
 .pg{display:flex;gap:8px;align-items:center;justify-content:center;flex-wrap:wrap;color:var(--sub);font-size:13px}.pg .btn{flex:0 1 160px}
 .fr{padding:6px 6px 8px;background:#111}.fr p{margin:0 0 4px;font-size:12px;color:var(--sub)}.pics.st img{height:120px}
 .bldg{margin:-4px 0 8px;padding:6px 8px;border-radius:8px;background:#2a2412;color:#f2cf5b;font-size:12px;font-weight:700}
@@ -172,7 +181,7 @@ details{background:#0d0d0d;border:1px solid var(--line);border-radius:10px;paddi
 @media(min-width:760px){.fc{max-height:none}.c{grid-template-columns:340px 1fr}.v{position:relative;top:0}.v iframe{max-height:none;position:sticky;top:16px}.pics img{height:190px}}
 </style></head><body>
 <header><h1>確認ページ <span>（Ryuさん専用）</span></h1>
-<nav>${tab('todo', 'まだ判定していない')}${tab('hold', '保留中')}${tab('done', '判定済み')}${tab('all', 'すべて')}<a href="/add" style="border-color:#E8453C;color:#ff8a80">＋ 動画を追加</a><a href="/ask">投稿者に聞く</a></nav><details class="flt"><summary>絞り込み：<b>${esc([poster || '全員', mon ? '直近' + mon + 'ヶ月' : '全期間', conf ? '確度 ' + conf : '全確度', order === 'new' ? '行の順' : '確度の高い順'].join('・'))}</b>（タップで変更）</summary>${posterNav}${periodNav}${confNav}</details></header>
+<nav>${tab('todo', 'まだ判定していない')}${tab('hold', '保留中')}${tab('done', '判定済み')}${tab('all', 'すべて')}<a href="/add" style="border-color:#E8453C;color:#ff8a80">＋ 動画を追加</a><a href="/ask">投稿者に聞く</a></nav>${anaNav}<details class="flt"><summary>絞り込み：<b>${esc([poster || '全員', mon ? '直近' + mon + 'ヶ月' : '全期間', conf ? '確度 ' + conf : '全確度', order === 'new' ? '行の順' : '両方終わった・確度の高い順'].join('・'))}</b>（タップで変更）</summary>${posterNav}${periodNav}${confNav}</details></header>
 <main>${error ? `<p class="err">${esc(error)}</p>` : (cards ? cards + pager : '<p class="empty">ここに表示する物件はありません。</p>')}</main>
 <div id="lb"><img alt=""><p>写真をタップで閉じる／左右にスワイプで次の写真</p></div>
 <script>{
