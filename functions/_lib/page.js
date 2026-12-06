@@ -39,6 +39,9 @@ ${description ? `<meta name="description" content="${esc(description)}">
 ${noindex ? '<meta name="robots" content="noindex, follow">\n' : ''}<link rel="canonical" href="${esc(canonical)}">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://www.tiktok.com">
+<link rel="preconnect" href="https://sf16-website-login.neutral.ttwstatic.com" crossorigin>
+<link rel="preconnect" href="https://p16-common-sign.tiktokcdn.com">
+<link rel="dns-prefetch" href="https://v16-webapp-prime.tiktok.com">
 <link rel="stylesheet" href="/assets/style.css">
 ${ld}
 </head><body class="page">

@@ -39,8 +39,13 @@
   function renderFeed() {
     const feed = $('#feed');
     if (!state.items.length) { feed.innerHTML = '<p class="empty">まだ物件がありません。</p>'; return; }
+    // 建物・似た物件へのリンク（1件につき多くても1つ）。家賃カードの中に小さく置いて、画面からはみ出さないようにする
+    const subLink = p => p.similar
+      ? `<a class="sub-link sim" href="${esc(p.similarLink || '/bukken/' + encodeURIComponent(p.id))}"${p.similarLink ? ' target="_blank" rel="noopener nofollow"' : ''}>似た物件を見る ›</a>`
+      : p.buildingUrl ? `<a class="sub-link other" href="${esc(p.buildingUrl)}" target="_blank" rel="noopener nofollow">この建物の他の部屋を見る ›</a>`
+      : p.ended && p.sourceUrl ? `<a class="sub-link" href="${esc(p.sourceUrl)}" target="_blank" rel="noopener nofollow">この建物の募集中の部屋を見る ›</a>` : '';
     feed.innerHTML = state.items.map(p => `
-      <article class="card" data-id="${esc(p.id)}">
+      <article class="card${subLink(p) ? ' has-link' : ''}" data-id="${esc(p.id)}">
         <div class="card-head"><span>TikTokの投稿 · ${esc(p.creator)}</span><a href="${esc(p.tiktokUrl)}" target="_blank" rel="noopener">元の投稿を見る</a></div>
         <div class="player-box" data-video="${esc(p.videoId)}"><span class="ph">読み込み中…</span></div>
         <section class="rent-card" aria-label="家賃情報">
@@ -48,17 +53,15 @@
             <div class="rent-meta">${p.similar ? '<span class="chip sim">部屋は未特定</span>' : `<span class="chip">当サイト調べ</span>`}${p.ended ? '<span class="chip ended">募集終了の可能性</span>' : ''}${p.checkedAt ? `${esc(p.checkedAt)}時点` : ''}</div>
             <div class="rent-name">${esc(p.name)}</div>
             <div class="rent-line"><strong>${p.similar ? '<small class="was">この動画の部屋は特定できていません</small>' : p.rent == null ? '<small class="was">家賃は建物ページで</small>' : man(p.rent) + (p.ended ? '<small class="was">（募集時）</small>' : '')}</strong><span>${esc([p.plan, stationText(p)].filter(Boolean).join(' · '))}</span></div>
+            ${subLink(p)}
           </div>
           <button type="button" class="icon-btn like${liked.has(p.id) ? ' on' : ''}" aria-label="いいね" aria-pressed="${liked.has(p.id)}" data-like="${esc(p.id)}"><svg width="20" height="20" viewBox="0 0 24 24" stroke-width="1.8" aria-hidden="true">${HEART}</svg></button>
           <a class="detail-btn" href="/bukken/${encodeURIComponent(p.id)}">詳細</a>
-          ${p.similar ? `<a class="bldg-btn sim-btn" href="${esc(p.similarLink || '/bukken/' + encodeURIComponent(p.id))}"${p.similarLink ? ' target="_blank" rel="noopener nofollow"' : ''}>似た物件を見る</a>` : ''}
-          ${p.buildingUrl ? `<a class="bldg-btn other-btn" href="${esc(p.buildingUrl)}" target="_blank" rel="noopener nofollow">この建物の他の部屋を見る</a>` : ''}
-          ${p.ended && p.sourceUrl ? `<a class="bldg-btn" href="${esc(p.sourceUrl)}" target="_blank" rel="noopener nofollow">この建物の募集中の部屋を見る</a>` : ''}
         </section>
       </article>`).join('');
     // 1本目は画面の位置判定を待たずに、すぐ読み込み始める
     const first = feed.querySelector('.card');
-    if (first) { currentCard = first; ensurePlayer(first); command(first, 'play'); }
+    if (first) { currentCard = first; ensurePlayer(first); command(first, 'play'); preloadNext(first); }
     observeCards();
   }
 
@@ -77,8 +80,8 @@
           currentCard = card;
           pruneFeedPlayers(card);
           ensurePlayer(card);
-          ensurePlayer(card.nextElementSibling);   // 次の動画も先に読み込んでおく（裏では止めておく）
           command(card, 'play');
+          preloadNext(card);   // 次の動画は、今の動画の準備ができてから読み込む（同時に読み込むと両方遅くなる）
         } else {
           command(card, 'pause');
         }
@@ -94,7 +97,7 @@
     const i = cards.indexOf(current);
     for (const [card, pl] of players) {
       if (Math.abs(cards.indexOf(card) - i) > 1) {
-        clearTimeout(pl.timer);
+        clearTimeout(pl.timer); clearTimeout(pl.loadTimer);
         card.querySelector('.player-box').innerHTML = '<span class="ph">読み込み中…</span>';
         players.delete(card);
       }
@@ -113,7 +116,24 @@
     iframe.title = 'TikTokの動画';
     iframe.allow = 'autoplay; fullscreen';
     box.replaceChildren(iframe);
-    players.set(card, { iframe, ready: false, wantPlay: false, state: null, timer: 0, reloaded: false });
+    const pl = { iframe, ready: false, wantPlay: false, state: null, timer: 0, reloaded: false, loadTimer: 0 };
+    // 8秒たっても準備ができない（真っ黒のまま）なら、1回だけ読み込み直す
+    pl.loadTimer = setTimeout(() => {
+      if (!pl.ready && players.get(card) === pl) iframe.src = playerSrc(box.dataset.video, true);
+    }, 8000);
+    players.set(card, pl);
+  }
+
+  // 次の動画の先読み：今の動画の準備ができたら（遅くても3秒後に）始める
+  let preloadTimer = 0;
+  function preloadNext(card) {
+    clearTimeout(preloadTimer);
+    const next = card && card.nextElementSibling;
+    if (!next || players.has(next)) return;
+    const go = () => { if (currentCard === card && state.view === 'feed') ensurePlayer(next); };
+    const pl = players.get(card);
+    if (pl && pl.ready) { preloadTimer = setTimeout(go, 300); return; }
+    preloadTimer = setTimeout(go, 3000);
   }
 
   function send(pl, type, value = null) {
@@ -155,7 +175,9 @@
       if (pl.iframe.contentWindow !== e.source) continue;
       if (d.type === 'onPlayerReady') {
         pl.ready = true;
+        clearTimeout(pl.loadTimer);
         command(card, pl.wantPlay ? 'play' : 'pause');
+        if (card === currentCard) preloadNext(card);
       }
       if (d.type === 'onStateChange') {
         pl.state = d.value;
@@ -236,7 +258,8 @@
   // 一覧の小さなプレビュー：画面に入ったマスだけ、音なしで動画を流す（画面から外れたら消して軽くする）
   const PREVIEW_Q = 'autoplay=1&muted=1&loop=1&controls=0&progress_bar=0&play_button=0&volume_control=0&fullscreen_button=0&timestamp=0&music_info=0&description=0&rel=0&native_context_menu=0&closed_caption=0';
   let pio;
-  const MAX_PREVIEWS = 6;             // iPhoneで真っ黒にならないよう、同時に動かすのは6マスまで
+  const MAX_PREVIEWS = 3;             // 1本で数MBあるので、同時に動かすのは3マスまで（多いと全部真っ黒になる）
+  let previewTimer = 0;
   const visiblePreviews = new Set();
   function observePreviews() {
     pio?.disconnect();
@@ -250,22 +273,23 @@
   function syncPreviews() {
     const all = [...document.querySelectorAll('[data-preview]')];
     const keep = new Set(all.filter(b => visiblePreviews.has(b)).slice(0, MAX_PREVIEWS));
-    all.forEach(box => {
-      if (keep.has(box)) {
-        if (!box.firstChild) {
-          const f = document.createElement('iframe');
-          f.src = `https://www.tiktok.com/player/v1/${encodeURIComponent(box.dataset.preview)}?${PREVIEW_Q}`;
-          f.title = 'TikTokの動画のプレビュー';
-          f.allow = 'autoplay';
-          f.tabIndex = -1;
-          box.appendChild(f);
-        }
-      } else if (box.firstChild) {
-        box.replaceChildren();
-      }
-    });
+    all.forEach(box => { if (!keep.has(box) && box.firstChild) box.replaceChildren(); });
+    // 読み込みは1マスずつ、少し間を空けて順番に（同時に始めると全部遅くなる）
+    clearTimeout(previewTimer);
+    const pump = () => {
+      const box = [...keep].find(b => !b.firstChild && b.isConnected);
+      if (!box) return;
+      const f = document.createElement('iframe');
+      f.src = `https://www.tiktok.com/player/v1/${encodeURIComponent(box.dataset.preview)}?${PREVIEW_Q}`;
+      f.title = 'TikTokの動画のプレビュー';
+      f.allow = 'autoplay';
+      f.tabIndex = -1;
+      box.appendChild(f);
+      previewTimer = setTimeout(pump, 900);
+    };
+    pump();
   }
-  function clearPreviews() { pio?.disconnect(); visiblePreviews.clear(); document.querySelectorAll('[data-preview]').forEach(b => b.replaceChildren()); }
+  function clearPreviews() { clearTimeout(previewTimer); pio?.disconnect(); visiblePreviews.clear(); document.querySelectorAll('[data-preview]').forEach(b => b.replaceChildren()); }
 
   // ---- 画面の切り替え ----
   function setView(view) {
@@ -277,12 +301,13 @@
     document.querySelectorAll('[data-view]').forEach(b => b.setAttribute('aria-pressed', b.dataset.view === view));
     if (view !== 'feed') {
       // 一覧を見ているあいだは、フィードのプレーヤーを全部片付けて軽くする
-      for (const [card, pl] of players) { clearTimeout(pl.timer); card.querySelector('.player-box').innerHTML = '<span class="ph">読み込み中…</span>'; }
+      clearTimeout(preloadTimer);
+      for (const [card, pl] of players) { clearTimeout(pl.timer); clearTimeout(pl.loadTimer); card.querySelector('.player-box').innerHTML = '<span class="ph">読み込み中…</span>'; }
       players.clear();
       renderList();
     } else {
       clearPreviews();
-      if (currentCard) { ensurePlayer(currentCard); ensurePlayer(currentCard.nextElementSibling); command(currentCard, 'play'); }
+      if (currentCard) { ensurePlayer(currentCard); command(currentCard, 'play'); preloadNext(currentCard); }
     }
   }
 
