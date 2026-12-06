@@ -86,6 +86,19 @@ function mergeCandidates(list) {
   return out;
 }
 
+// 「（2026/12/06確認・SUUMO）」の1行目と、「階｜間取り｜㎡｜家賃｜管理費｜URL」の行を読む
+function parseBuildingRooms(v) {
+  const lines = String(v || '').split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+  const head = lines.length && /確認/.test(lines[0]) && !lines[0].includes('｜') ? lines.shift() : '';
+  const checkedAt = ((head.match(/(\d{4})[/-](\d{1,2})[/-](\d{1,2})/) || []).slice(1).map((x, i) => i ? x.padStart(2, '0') : x).join('-')) || '';
+  const yen = x => { const n = Number(String(x || '').replace(/[,円\s]/g, '')); return Number.isFinite(n) && n > 0 ? (n < 1000 ? Math.round(n * 10000) : n) : null; };
+  const rooms = lines.filter(l => l.includes('｜')).map(l => {
+    const [floor, plan, area, rent, fee, url] = l.split('｜').map(s => s.trim());
+    return { floor: floor || '', plan: plan || '', area: Number(area) || null, rent: yen(rent), fee: yen(fee), url: /^https?:\/\//.test(url || '') ? url : '' };
+  }).filter(x => x.rent != null).slice(0, 20);
+  return { rooms, checkedAt };
+}
+
 const PREF_CODE = { '東京都': 13, '神奈川県': 14, '千葉県': 12, '埼玉県': 11 };
 function suumoBuildingSearch(name, address) {
   const n = String(name || '').replace(/（[^）]*）/g, '').normalize('NFKC').replace(/\s+/g, ' ').trim();
@@ -100,7 +113,7 @@ function normalize(r) {
     videoId: String(r.video_id || '').trim(),
     tiktokUrl: r.tiktok_url || '',
     creator: r.creator || '',
-    name: r.name || '',
+    name: String(r.name || '').replace(/（建物のみ）/g, '').trim(),
     rent: num(r.rent),
     fee: num(r.fee),
     deposit: num(r.deposit_months),
@@ -128,9 +141,19 @@ function normalize(r) {
     p.similarSearch = /^https:\/\//.test(String(r.similar_search || '').trim()) ? String(r.similar_search).trim() : '';
     p.name = p.candidates.length ? `${p.candidates[0].name}に似た部屋` : '似た物件あり';
     Object.assign(p, { rent: null, fee: null, deposit: null, keyMoney: null, area: null, age: null, sourceUrl: '', ended: false, checkedAt: '', initialCost: null });
+    p.tier = 'similar';
     p.similarLink = p.candidates.length === 1 && !p.similarSearch ? p.candidates[0].url : (p.candidates.length ? '' : p.similarSearch);
     return p;
   }
+  // 特定のレベル：room＝部屋まで特定／building＝建物まで特定
+  p.tier = p.ended ? 'building' : 'room';
+  // 建物の募集中の部屋（AIがSUUMOライブラリーなどから集めた一覧）。建物まで特定の物件で、家賃の幅として出す
+  const br = parseBuildingRooms(r.bldg_rooms);
+  p.bldgRooms = br.rooms;
+  p.bldgCheckedAt = br.checkedAt;
+  const rents = br.rooms.map(x => x.rent).filter(x => x != null);
+  p.bldgRange = rents.length ? { min: Math.min(...rents), max: Math.max(...rents), count: br.rooms.length } : null;
+  p.bldgNote = cleanNote(r.bldg_note).replace(/。$/, '').slice(0, 40);
   // 同じ建物のほかの部屋：SUUMOを建物名で検索した一覧（その建物の募集中の部屋が並ぶ）
   // ※SUUMOの jnc_…/ のページは建物ではなく「同じ部屋」のページなので使わない
   p.buildingUrl = suumoBuildingSearch(p.name, p.address);

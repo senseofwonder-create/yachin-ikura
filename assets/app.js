@@ -43,19 +43,30 @@
     const feed = $('#feed');
     if (!state.items.length) { feed.innerHTML = '<p class="empty">まだ物件がありません。</p>'; return; }
     // 建物・似た物件へのリンク（1件につき多くても1つ）。家賃カードの中に小さく置いて、画面からはみ出さないようにする
+    // 部屋まで特定した物件には出さない（物件ページにだけ出す）
     const subLink = p => p.similar
       ? `<a class="sub-link sim" href="${esc(p.similarLink || '/bukken/' + encodeURIComponent(p.id))}"${p.similarLink ? ' target="_blank" rel="noopener nofollow"' : ''}>似た物件を見る ›</a>`
-      : p.ended && p.bldgPage ? `<a class="sub-link" href="${esc(p.bldgPage)}" target="_blank" rel="noopener nofollow">この建物の募集中の部屋を見る ›</a>`
-      : p.buildingUrl ? `<a class="sub-link other" href="${esc(p.buildingUrl)}" target="_blank" rel="noopener nofollow">この建物の他の部屋を見る ›</a>` : '';
+      : p.tier === 'building' && p.bldgPage ? `<a class="sub-link bldg" href="${esc(p.bldgPage)}" target="_blank" rel="noopener nofollow">この建物の募集中の部屋を見る ›</a>` : '';
+    const range = r => `${man(r.min).replace('万円', '')}${r.max !== r.min ? '〜' + man(r.max) : '万円'}`;
+    const rentBlock = p => p.similar
+      ? `<div class="rent-line"><span class="was">この動画の部屋は特定できていません</span></div>`
+      : p.tier === 'building'
+        ? (p.bldgRange
+          ? `<div class="rent-sub">この建物の家賃（募集中${p.bldgRange.count}室）</div><div class="rent-line range"><strong>${range(p.bldgRange)}</strong><span>${esc([[...new Set(p.bldgRooms.map(x => x.plan).filter(Boolean))].slice(0, 3).join('・'), stationText(p)].filter(Boolean).join(' · '))}</span></div>`
+          : `<div class="rent-line"><strong>${p.rent == null ? '<small class="was">家賃は建物ページで</small>' : man(p.rent) + '<small class="was">（募集時）</small>'}</strong><span>${esc([p.plan, stationText(p)].filter(Boolean).join(' · '))}</span></div>`)
+          + (p.bldgNote ? `<div class="rent-note">${esc(p.bldgNote)}</div>` : '')
+        : `<div class="rent-line"><strong>${man(p.rent)}</strong><span>${esc([p.plan, stationText(p)].filter(Boolean).join(' · '))}</span></div>`;
+    const TIER = { room: ['部屋まで特定', 'room'], building: ['建物まで特定', 'bldg'], similar: ['部屋は未特定', 'sim'] };
+    const when = p => (p.tier === 'building' && p.bldgCheckedAt) || p.checkedAt;
     feed.innerHTML = state.items.map(p => `
-      <article class="card${subLink(p) ? ' has-link' : ''}" data-id="${esc(p.id)}">
+      <article class="card${subLink(p) ? ' has-link' : ''}${p.tier === 'building' && (p.bldgRange || p.bldgNote) ? ' tall' : ''}" data-id="${esc(p.id)}">
         <div class="card-head"><span>TikTokの投稿 · ${esc(p.creator)}</span><a href="${esc(p.tiktokUrl)}" target="_blank" rel="noopener">元の投稿を見る</a></div>
         <div class="player-box" data-video="${esc(p.videoId)}"><span class="ph">読み込み中…</span></div>
-        <section class="rent-card" role="link" tabindex="0" aria-label="${esc(p.name)}の物件ページを開く" data-href="/bukken/${encodeURIComponent(p.id)}">
+        <section class="rent-card t-${TIER[p.tier || 'room'][1]}" role="link" tabindex="0" aria-label="${esc(p.name)}の物件ページを開く" data-href="/bukken/${encodeURIComponent(p.id)}">
           <div class="rent-main">
-            <div class="rent-meta">${p.similar ? '<span class="chip sim">部屋は未特定</span>' : `<span class="chip">当サイト調べ</span>`}${p.ended ? '<span class="chip ended">募集終了の可能性</span>' : ''}${p.checkedAt ? `${esc(p.checkedAt)}時点` : ''}</div>
-            <div class="rent-name">${esc(p.name)}</div>
-            <div class="rent-line"><strong>${p.similar ? '<small class="was">この動画の部屋は特定できていません</small>' : p.rent == null ? '<small class="was">家賃は建物ページで</small>' : man(p.rent) + (p.ended ? '<small class="was">（募集時）</small>' : '')}</strong><span>${esc([p.plan, stationText(p)].filter(Boolean).join(' · '))}</span></div>
+            <div class="rent-meta"><span class="tier ${TIER[p.tier || 'room'][1]}">${TIER[p.tier || 'room'][0]}</span>${when(p) ? `<span>${esc(when(p))}時点</span>` : ''}</div>
+            <div class="rent-name">${esc(p.name.replace(/（建物のみ）/, ''))}</div>
+            ${rentBlock(p)}
             ${subLink(p)}
           </div>
           <button type="button" class="icon-btn like${liked.has(p.id) ? ' on' : ''}" aria-label="いいね" aria-pressed="${liked.has(p.id)}" data-like="${esc(p.id)}"><svg width="20" height="20" viewBox="0 0 24 24" stroke-width="1.8" aria-hidden="true">${HEART}</svg></button>
@@ -243,7 +254,7 @@
           
           <svg class="play" width="16" height="16" viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M7 4v16l13-8z"/></svg>
           ${liked.has(p.id) ? `<svg class="liked" width="16" height="16" viewBox="0 0 24 24" fill="#E8453C" aria-hidden="true">${HEART}</svg>` : ''}
-          <span class="tile-info"><span class="t-plan">${esc(p.plan)}</span><span class="t-rent">${p.similar ? '似た物件' : man(p.rent)}</span><span class="t-st">${esc(stationText(p))}</span></span>
+          <span class="tile-info"><span class="t-plan">${esc(p.plan)}</span><span class="t-rent">${p.similar ? '似た物件' : p.tier === 'building' && p.bldgRange ? man(p.bldgRange.min) + '〜' : p.rent == null ? '建物のみ' : man(p.rent)}</span><span class="t-st">${esc(stationText(p))}</span></span>
         </button>`).join('')}</div>`;
       observePreviews();
     } else {
@@ -251,7 +262,7 @@
         <div class="row">
           <button type="button" class="row-main" data-watch="${esc(p.id)}">
             <span class="row-thumb">${esc(p.plan)}<small>▶ 動画</small></span>
-            <span class="row-text"><b>${esc(p.name)}</b><strong>${p.similar ? '似た物件' : p.rent == null ? '建物のみ' : man(p.rent)}</strong><span>${esc(stationText(p))}</span><small>${p.similar ? '<span class="chip sim">部屋は未特定</span> ' : ''}${p.ended ? '<span class="chip ended">募集終了の可能性</span> ' : ''}当サイト調べ${p.checkedAt ? ` · ${esc(p.checkedAt)}時点` : ''}</small></span>
+            <span class="row-text"><b>${esc(p.name.replace(/（建物のみ）/, ''))}</b><strong>${p.similar ? '似た物件' : p.tier === 'building' ? (p.bldgRange ? `${man(p.bldgRange.min).replace('万円', '')}〜${man(p.bldgRange.max)}` : '建物のみ') : man(p.rent)}</strong><span>${esc(stationText(p))}</span><small><span class="tier ${p.similar ? 'sim' : p.tier === 'building' ? 'bldg' : 'room'}">${p.similar ? '部屋は未特定' : p.tier === 'building' ? '建物まで特定' : '部屋まで特定'}</span>${p.checkedAt ? ` ${esc(p.checkedAt)}時点` : ''}</small></span>
           </button>
           <button type="button" class="icon-btn like${liked.has(p.id) ? ' on' : ''}" aria-label="いいね" aria-pressed="${liked.has(p.id)}" data-like="${esc(p.id)}"><svg width="20" height="20" viewBox="0 0 24 24" stroke-width="1.8" aria-hidden="true">${HEART}</svg></button>
         </div>`).join('')}</div>`;

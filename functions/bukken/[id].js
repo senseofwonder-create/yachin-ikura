@@ -24,7 +24,7 @@ export async function onRequestGet({ params, request }) {
   const bc = crumbs([{ name: 'ホーム', path: '/' }, ...(p.station ? [{ name: `${p.station}駅`, path: ekiPath(p.station) }] : []), { name: p.name }], origin);
   const body = `
   ${bc.html}
-  <h1 class="b-title">${esc(p.name)}の家賃・初期費用</h1>
+  <h1 class="b-title">${esc(p.name)}${p.tier === 'building' ? 'の家賃（募集中の部屋）' : 'の家賃・初期費用'}</h1>
   <p class="b-sub">${esc([stationText(p), p.plan, p.area != null ? `${p.area}㎡` : ''].filter(Boolean).join(' · '))}</p>
 
   <section class="b-info"><h2>物件情報</h2>
@@ -32,9 +32,14 @@ export async function onRequestGet({ params, request }) {
   </section>
 
   <section class="b-card">
-    <div class="b-chiprow"><span><span class="chip">当サイト調べ</span>${p.ended ? '<span class="chip ended">募集終了の可能性</span>' : ''}</span><span>${esc(p.checkedAt)}時点</span></div>
-    ${p.ended ? `<p class="note">建物は特定できましたが、動画の部屋は募集が終わっている可能性があります。${p.rent != null ? '家賃は募集していたときの目安です。' : ''}同じ建物で今募集中の部屋は、下のボタンから見られます。</p>` : ''}
-    ${p.rent != null ? `<div class="b-rent"><strong>${fmtMan(p.rent)}</strong><span>管理費 ${p.fee != null ? fmtYen(p.fee) : '—'}</span></div>
+    <div class="b-chiprow"><span><span class="tier ${p.tier === 'building' ? 'bldg' : 'room'}">${p.tier === 'building' ? '建物まで特定' : '部屋まで特定'}</span></span><span>${esc((p.tier === 'building' && p.bldgCheckedAt) || p.checkedAt)}時点</span></div>
+    ${p.tier === 'building' ? `<p class="note">建物は特定できましたが、動画の部屋は特定できていません（募集が終わっている可能性があります）。${p.bldgRange ? '下は、同じ建物で今募集中の部屋の家賃です。' : p.rent != null ? '家賃は募集していたときの目安です。' : ''}</p>` : ''}
+    ${p.tier === 'building' && p.bldgRange ? `<p class="b-rangelabel">この建物の家賃（募集中${p.bldgRange.count}室）</p>
+    <div class="b-rent"><strong>${p.bldgRange.min === p.bldgRange.max ? fmtMan(p.bldgRange.min) : `${fmtMan(p.bldgRange.min).replace('万円', '')}〜${fmtMan(p.bldgRange.max)}`}</strong></div>
+    ${p.bldgNote ? `<p class="b-bnote">${esc(p.bldgNote)}</p>` : ''}
+    <div class="room-list">${p.bldgRooms.map(x => `<${x.url ? `a href="${esc(x.url)}" target="_blank" rel="noopener nofollow"` : 'div'} class="room-row"><span>${esc(x.floor)}</span><span>${esc(x.plan)}</span><span>${x.area != null ? esc(String(x.area)) + '㎡' : ''}</span><b>${fmtMan(x.rent)}</b>${x.url ? '<i>›</i>' : ''}</${x.url ? 'a' : 'div'}>`).join('')}</div>`
+    : p.tier === 'building' && p.bldgNote ? `<p class="b-bnote">${esc(p.bldgNote)}</p>` : ''}
+    ${p.tier === 'building' && p.bldgRange ? '' : p.rent != null ? `<div class="b-rent"><strong>${fmtMan(p.rent)}</strong><span>管理費 ${p.fee != null ? fmtYen(p.fee) : '—'}</span></div>
     <p class="b-cost">初期費用の目安 <strong>約${fmtMan(cost?.total)}</strong></p>` : '<div class="b-rent"><strong style="font-size:20px">家賃は建物のページで確認</strong></div>'}
     ${p.ended && p.bldgPage ? `<a class="b-bldg" href="${esc(p.bldgPage)}" target="_blank" rel="noopener nofollow">この建物の募集中の部屋を見る</a>`
       : p.buildingUrl ? `<a class="b-bldg b-other" href="${esc(p.buildingUrl)}" target="_blank" rel="noopener nofollow">この建物の他の部屋を見る（SUUMO）</a>` : ''}
