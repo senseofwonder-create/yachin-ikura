@@ -62,7 +62,7 @@ export async function onRequestGet({ params, request }) {
       <a class="eki-row" href="/bukken/${esc(p.id)}">
         <span class="eki-name">${esc(p.name)}</span>
         <span class="eki-rent">${p.rent == null ? '建物ページで確認' : fmtMan(p.rent)}${p.ended && p.rent != null ? '<small>（募集時）</small>' : ''}</span>
-        <span class="eki-meta">${esc([p.plan, p.area != null ? `${p.area}㎡` : '', p.walk != null ? `徒歩${p.walk}分` : '', p.age != null ? `築${p.age}年` : ''].filter(Boolean).join(' · '))}${p.ended ? ' <span class="chip ended">募集終了の可能性</span>' : ''}</span>
+        <span class="eki-meta">${esc([p.plan, p.area != null ? `${p.area}㎡` : '', p.walk != null ? `徒歩${p.walk}分` : '', p.age != null ? (p.age === 0 ? '新築' : `築${p.age}年`) : ''].filter(Boolean).join(' · '))}${p.ended ? ' <span class="chip ended">募集終了の可能性</span>' : ''}</span>
       </a>`).join('')}
     </div>
   </section>

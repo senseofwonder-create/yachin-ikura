@@ -14,7 +14,7 @@ export async function onRequestGet({ params, request }) {
   const rows = [
     ['家賃', fmtYen(p.rent)], ['管理費・共益費', p.fee != null ? fmtYen(p.fee) : '—'],
     ['敷金 / 礼金', `${p.deposit ?? '—'}ヶ月 / ${p.keyMoney ?? '—'}ヶ月`], ['間取り', p.plan || '—'],
-    ['専有面積', p.area != null ? `${p.area}㎡` : '—'], ['築年数', p.age != null ? `築${p.age}年` : '—'],
+    ['専有面積', p.area != null ? `${p.area}㎡` : '—'], ['築年数', p.age != null ? (p.age === 0 ? '新築' : `築${p.age}年`) : '—'],
     ['最寄駅', stationText(p) || '—'], ['所在地', p.address || '—'],
     ['確認日', p.checkedAt || '—'], ['出典', p.sourceUrl ? `<a href="${esc(p.sourceUrl)}" target="_blank" rel="noopener nofollow">${p.ended ? '建物のページ（この部屋は募集終了の可能性）' : '掲載サイト'}</a>` : '—'],
   ];
