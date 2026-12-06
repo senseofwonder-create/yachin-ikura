@@ -52,6 +52,7 @@ export async function onRequestGet({ request }) {
 function readFacts(html) {
   const text = html
     .replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/gi, ' ')
+    .replace(/m\s*<sup>\s*2\s*<\/sup>/gi, '㎡')
     .replace(/<[^>]+>/g, ' ')
     .replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&#x?[0-9a-f]+;/gi, ' ')
     .replace(/m²|㎡|m2/g, '㎡')
@@ -61,8 +62,8 @@ function readFacts(html) {
     rent: pick(/(?:賃料|家賃)?\s*(\d+(?:\.\d+)?万円)\s*(?:管理費|（管理費|\/)/) || pick(/賃料\s*[:：]?\s*(\d+(?:\.\d+)?万円)/),
     fee: pick(/管理費(?:・共益費)?\s*[:：]?\s*([\d,]+円|[\d.]+万円)/),
     plan: pick(/間取り\s*[:：]?\s*(ワンルーム|\d[SLDKR]{1,4}(?:\+S)?)/),
-    area: pick(/専有面積\s*[:：]?\s*([\d.]+㎡)/),
-    floor: pick(/(?:所在階(?:\s*\/\s*階数)?|(?:^|\s)階)\s*[:：]?\s*((?:地下)?\d+階(?:\s*\/\s*(?:地下\d+地上)?\d+階建)?)/),
+    area: pick(/(?:専有面積|面積)\s*[:：]?\s*([\d.]+\s*(?:㎡|m\s*2))/).replace(/\s*(?:m\s*2)$/, '㎡').replace(/\s+/g, ''),
+    floor: pick(/(?:所在階(?:\s*\/\s*階数)?|(?:^|\s)階)\s*[:：]?\s*((?:地下)?\d+(?:-\d+)?階(?:\s*\/\s*(?:地下\d+地上)?\d+階建)?)/),
     age: pick(/築年(?:数|月)\s*[:：]?\s*(新築|築\d+年|\d{4}年\d{1,2}月(?:\s*（築\d+年）)?)/),
     dir: pick(/(?:向き|主要採光面)\s*[:：]?\s*([東西南北]{1,2})/),
     addr: pick(/所在地\s*[:：]?\s*((?:東京都|神奈川県|千葉県|埼玉県)[^\s]{2,20})/),
