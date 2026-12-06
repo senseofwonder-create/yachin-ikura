@@ -32,7 +32,9 @@ export async function onRequestGet({ request }) {
   const studied = r => !!(r.c_conf || r.m_conf);
   const busy = r => /調査中/.test(r.c_conf + r.m_conf);
   const held = r => r.adopted === '保留';
-  const target = rows.filter(r => held(r) || (studied(r) && !busy(r) && noName(r.c_name) && noName(r.m_name) && !r.name && !r.adopted));
+  // 似た物件として載せている（まだ正しい物件が分かっていない）動画も、投稿者に聞けるようにここに出す
+  const simOnly = r => /^true$/i.test(r.similar || '') && !/^(Claude|Muse)/.test(r.adopted || '') && !r.name;
+  const target = rows.filter(r => held(r) || simOnly(r) || (studied(r) && !busy(r) && noName(r.c_name) && noName(r.m_name) && !r.name && !r.adopted));
   const groups = {
     todo: target.filter(r => !r.asked && !r.owner_info),
     asked: target.filter(r => r.asked && !r.owner_info),
@@ -49,6 +51,7 @@ export async function onRequestGet({ request }) {
     <a class="cov" href="${esc(r.tiktok_url)}" target="_blank" rel="noopener"><img loading="lazy" alt="" src="/api/cover?id=${esc(r.video_id)}&amp;u=${encodeURIComponent(posterOf(r))}" onerror="this.remove()"><span>TikTokで開く</span></a>
     <div class="i">
       <p class="meta">${esc(r.row)}行目・${esc(posterOf(r))}${postedAt(r) ? '・投稿 ' + postedAt(r) : ''}${r.asked ? ` <span class="b">${esc(r.asked)}</span>` : ''}</p>
+      ${simOnly(r) ? '<p class="held"><b>似た物件として掲載中：</b>投稿者から正しい物件が分かったら、下に書いて送ってください。調べ直して、同じページを正しい物件の情報に切り替えます</p>' : ''}
       ${held(r) ? `<p class="held"><b>保留中：</b>AIの答え（Claude＝${esc(r.c_name || '特定できず')}、Muse＝${esc(r.m_name || '特定できず')}）はどちらも違うと判定済み</p>` : ''}
       ${clue(r) ? `<p class="clue"><b>AIが分かったこと：</b>${esc(clue(r))}…</p>` : ''}
       ${commentsBlock(r, esc)}

@@ -492,9 +492,12 @@ function pick_(row, side, note) {
     // 採用されなかった方の答えは「似た物件」として残す（同じ物件なら残さない）。採用した方の枠は、正解なので空ける
     const other = who === 'Claude' ? 'Muse' : 'Claude';
     const oa = answerOf(other), wa = answerOf(who);
-    if (oa && (!wa || bc(oa.url) !== bc(wa.url))) set(slot[other], oa.text);
-    else if (oa) set(slot[other], '');
-    set(slot[who], '');
+    // ・すでに「似た物件」として保存してある前の答え（投稿者に聞く前の、違っていた答えなど）は残す
+    // ・採用した方の枠は、中身が今回の正解と同じときだけ空ける
+    const slotUrl = w => (String(get(slot[w]) || '').split('｜')[2] || '').trim();
+    if (oa && !get(slot[other]) && (!wa || bc(oa.url) !== bc(wa.url))) set(slot[other], oa.text);
+    if (wa && slotUrl(who) && bc(slotUrl(who)) === bc(wa.url)) set(slot[who], '');
+    if (oa && wa && slotUrl(other) && bc(slotUrl(other)) === bc(wa.url)) set(slot[other], '');
     const name = get(who + '：物件名');
     const url = get(who + '：一番近い');
     if (!url) return resultPage_(`${who}の答えにURLがありません。`, false);
@@ -572,10 +575,15 @@ function ownerAsk_(row, kind, text, on) {
     const t = text.trim().slice(0, 500);
     if (!t) return resultPage_('情報が空でした。', false, false, back);
     sheet.getRange(row, col('投稿者からの情報')).setValue(`${t}（${today}に投稿者から）`);
-    // 保留中の行：Ryuさんが違うと判断した答えを消して、投稿者の情報で一から調べ直してもらう
+    // まだ正解を選んでいない行（保留・どちらも違う・未判定・似た物件として掲載中）：
+    // 今の答えは「似た物件」に残してから消し、投稿者の情報で一から調べ直してもらう。正解が見つかれば、同じページが正しい物件の情報に切り替わる
     const ay = col('どちらが正しい');
-    if (ay && String(sheet.getRange(row, ay).getValue()) === '保留') {
+    if (ay && !/^(Claude|Muse)/.test(String(sheet.getRange(row, ay).getValue()))) {
       const g = h => { const c = col(h); return c ? String(sheet.getRange(row, c).getValue()) : ''; };
+      [['Claude', '似た物件1'], ['Muse', '似た物件2']].forEach(([w, sl]) => {
+        const sc = col(sl), u = g(w + '：一番近い').trim();
+        if (sc && !g(sl) && /^https?:\/\//.test(u)) sheet.getRange(row, sc).setValue([w, g(w + '：物件名') || '似た物件', u, g(w + '：確度'), g(w + '：根拠').replace(/｜/g, '／').slice(0, 1500)].join('｜'));
+      });
       const wrong = `Claude＝${g('Claude：物件名') || '特定できず'}、Muse＝${g('Muse：物件名') || '特定できず'}`;
       ['Claude：物件名', 'Claude：一番近い', 'Claude：根拠', 'Muse：物件名', 'Muse：一番近い', 'Muse：根拠'].forEach(h => { const c = col(h); if (c) sheet.getRange(row, c).setValue(''); });
       ['Claude：確度', 'Muse：確度'].forEach(h => { const c = col(h); if (c) sheet.getRange(row, c).setValue(''); });
