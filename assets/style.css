@@ -233,3 +233,14 @@ button { font-family: inherit; color: inherit; }
 .grid .tile { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 .tile-media img { pointer-events: none; }
 .tile.previewing .play { display: none !important; }
+
+/* 近い物件ページ */
+.sec-note { margin: -4px 0 10px; font-size: 12px; color: var(--sub); line-height: 1.7; }
+.btn-line { display: block; text-align: center; padding: 12px; border-radius: 12px; border: 1px solid var(--line); background: #fff; color: var(--text); font-weight: 700; font-size: 14px; text-decoration: none; }
+.near-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.near { display: flex; flex-direction: column; background: #fff; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; color: var(--text); text-decoration: none; }
+.near-media { position: relative; display: block; aspect-ratio: 3 / 4; background: #e9e7e1; }
+.near-media img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.near-info { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px 10px; }
+.near-info b { font-size: 17px; font-weight: 900; } .near-info span { font-size: 11px; color: var(--sub); }
+.near-info small { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
