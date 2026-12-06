@@ -352,7 +352,7 @@ function doGet(e) {
 
 /** 確認ページの「Claudeが正しい／Museが正しい／どちらも違う」 */
 function pick_(row, side) {
-  if (!row || row < 2 || ['claude', 'muse', 'none', 'hold'].indexOf(side) < 0) {
+  if (!row || row < 2 || ['claude', 'muse', 'none', 'hold', 'similar', 'unsimilar'].indexOf(side) < 0) {
     return resultPage_('うまく受け取れませんでした。確認ページからもう一度押してください。', false);
   }
   const lock = LockService.getScriptLock();
@@ -368,6 +368,21 @@ function pick_(row, side) {
 
     const c = `${get('Claude：物件名') || '特定できず'}${get('Claude：一番近い') ? '（' + get('Claude：一番近い') + '）' : ''}`;
     const m = `${get('Muse：物件名') || '特定できず'}${get('Muse：一番近い') ? '（' + get('Muse：一番近い') + '）' : ''}`;
+    if (side === 'similar') {
+      // 似た物件として載せる：いまのClaude・Museの答えを「似た物件1・2」に写しておく（このあと調べ直しで答えが消えても残る）
+      const items = [['Claude：物件名', 'Claude：一番近い'], ['Muse：物件名', 'Muse：一番近い']]
+        .map(([n, u]) => [String(get(n) || '').trim(), String(get(u) || '').trim()])
+        .filter(([, u]) => /^https?:\/\//.test(u));
+      const uniq = items.filter((x, i) => items.findIndex(y => y[1] === x[1]) === i);
+      set('似た物件1', uniq[0] ? `${uniq[0][0] || '似た物件'}｜${uniq[0][1]}` : '');
+      set('似た物件2', uniq[1] ? `${uniq[1][0] || '似た物件'}｜${uniq[1][1]}` : '');
+      set('似た物件として掲載', true);
+      return resultPage_(uniq.length ? `${row}行目を「似た物件」としてサイトに載せます（反映まで数分）。` : `${row}行目を「似た物件」にしました。候補のURLがないので、AIが同じ条件の検索ページを用意したらサイトに載ります。`, true);
+    }
+    if (side === 'unsimilar') {
+      set('似た物件として掲載', false);
+      return resultPage_(`${row}行目の「似た物件」の掲載をやめました。`, true);
+    }
     if (side === 'hold') {
       // 保留：答えはそのまま残し、AIは調べ直さない。Ryuさんが投稿者に聞いて、情報が入ったら調べ直す
       set('どちらが正しい', '保留');

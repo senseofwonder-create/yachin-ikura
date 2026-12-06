@@ -144,3 +144,11 @@ button { font-family: inherit; color: inherit; }
 .bldg-btn{flex-basis:100%;display:block;text-align:center;margin-top:8px;padding:11px 12px;border-radius:10px;background:#fff;color:#111;font-weight:700;font-size:14px;text-decoration:none}
 .rent-card{flex-wrap:wrap}
 .b-bldg{display:block;text-align:center;margin:12px 0 0;padding:13px;border-radius:12px;background:#fff;color:#111;font-weight:700;text-decoration:none}
+
+/* 部屋は未特定・似た物件 */
+.chip.sim { background: #2a2412; color: #f2cf5b; }
+.sim-btn { background: #f2cf5b; color: #111; }
+.sim-list { display: grid; gap: 8px; margin: 10px 0 0; }
+.sim-list a { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 12px 14px; border-radius: 10px; background: #fff; color: #111; text-decoration: none; font-weight: 700; font-size: 14px; }
+.sim-list a small { color: #666; font-weight: 400; font-size: 12px; white-space: nowrap; }
+.sim-list a.search { background: #f2cf5b; }

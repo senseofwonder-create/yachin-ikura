@@ -94,22 +94,26 @@ export async function onRequestGet({ request, env }) {
   const app = CONFIG.CHECK_WEBAPP_URL;
   const pick = (r, s, label, cls, confirmMsg) => `<button type="button" class="btn ${cls} act" data-action="pick" data-row="${esc(r.row)}" data-side="${s}"${confirmMsg ? ` data-confirm="${esc(confirmMsg)}"` : ''}>${label}</button>`;
 
+  const isSim = r => /^true$/i.test(r.similar || '');
+  const simBtn = r => isSim(r)
+    ? `<button type="button" class="btn sim act" data-keep="1" data-action="pick" data-row="${esc(r.row)}" data-side="unsimilar">「似た物件」の掲載をやめる</button>`
+    : (r.c_url || r.m_url) ? `<button type="button" class="btn sim act" data-keep="1" data-action="pick" data-row="${esc(r.row)}" data-side="similar">似た物件としてサイトに載せる</button>` : '';
   const cards = list.map(r => `
   <article class="c">
     <div class="v">${r.video_id ? `<div class="vw"><button type="button" class="fc" data-id="${esc(r.video_id)}"><img class="cv" loading="lazy" alt="" src="/api/cover?id=${esc(r.video_id)}&amp;u=${encodeURIComponent(posterOf(r))}" onerror="this.remove()"><span class="ov"><span class="pl">▶</span><small>タップで再生</small></span></button>
       <a class="tt" href="${esc(r.tiktok_url || 'https://www.tiktok.com/@/video/' + r.video_id)}" target="_blank" rel="noopener">TikTokで開く</a>${frames[r.video_id] ? `<div class="fr"><p>動画の場面（${frames[r.video_id]}枚・タップで拡大）</p><div class="pics st">${Array.from({ length: frames[r.video_id] }, (_, i) => `<img loading="lazy" alt="" src="/frames/${esc(r.video_id)}/${i + 1}.jpg">`).join('')}</div></div>` : ''}</div>` : '<p class="ph">動画IDなし</p>'}</div>
     <div class="i">
-      <div class="top"><span class="row">${esc(r.row)}行目${postedAt(r) ? '・投稿 ' + ymd(postedAt(r)) : ''}</span>${cmpBadge(r.compare)}${stateBadge(r.listing_state)}${isBuildingPage(r.source_url) ? '<span class="b warn">建物のみ・部屋は募集終了の可能性</span>' : ''}${r.adopted ? `<span class="b ok">判定：${esc(r.adopted)}</span>` : (/^true$/i.test(r.ryu_checked) ? '<span class="b ok">確認済み</span>' : '')}</div>
+      <div class="top">${isSim(r) ? '<span class="b warn">似た物件として掲載中</span>' : ''}<span class="row">${esc(r.row)}行目${postedAt(r) ? '・投稿 ' + ymd(postedAt(r)) : ''}</span>${cmpBadge(r.compare)}${stateBadge(r.listing_state)}${isBuildingPage(r.source_url) ? '<span class="b warn">建物のみ・部屋は募集終了の可能性</span>' : ''}${r.adopted ? `<span class="b ok">判定：${esc(r.adopted)}</span>` : (/^true$/i.test(r.ryu_checked) ? '<span class="b ok">確認済み</span>' : '')}</div>
       ${doubt(r) ? '<p class="warnbox">見直しで「違う可能性」が見つかりました。写真を見比べて、違っていれば下の「やっぱり違う」を押してください。</p>' : ''}
       <div class="two">${side(r, 'Claude')}${side(r, 'Muse')}</div>
-      ${held(r) ? `<p class="holdbox">保留中：どちらも違うと判定済み。投稿者に聞いて、情報をもらったら「<a href="/ask">投稿者に聞く</a>」に書き込むと、AIがその情報で調べ直します。</p><div class="judge">${pick(r, 'none', '保留をやめて、今すぐ調べ直してもらう', 'ng', '保留をやめて、ClaudeとMuseに調べ直してもらいますか？')}</div>` : ''}
+      ${held(r) ? `<p class="holdbox">保留中：どちらも違うと判定済み。投稿者に聞いて、情報をもらったら「<a href="/ask">投稿者に聞く</a>」に書き込むと、AIがその情報で調べ直します。</p><div class="judge">${pick(r, 'none', '保留をやめて、今すぐ調べ直してもらう', 'ng', '保留をやめて、ClaudeとMuseに調べ直してもらいますか？')}${simBtn(r)}</div>` : ''}
       ${app && !checked(r) && !held(r) && (hasC(r) || hasM(r)) ? `<p class="q">動画に合っているのはどちら？</p><div class="judge">
         ${hasC(r) && r.c_url ? pick(r, 'claude', 'Claudeが正しい', 'ok', '') : ''}
         ${hasM(r) && r.m_url ? pick(r, 'muse', 'Museが正しい', 'ok2', '') : ''}
       </div><p class="q2">どちらも違うとき</p><div class="judge">
         ${pick(r, 'none', 'もう一度探させる', 'ng', 'どちらも違う、で両方に調べ直してもらいますか？')}
         ${pick(r, 'hold', '保留（投稿者に聞く）', 'hold', '')}
-      </div>${!(hasC(r) && hasM(r)) ? `<p class="mut">${hasC(r) ? 'Muse' : 'Claude'}はまだ調べていません。待ってから比べることもできます。</p>` : ''}` : ''}
+      </div>${simBtn(r) ? `<div class="judge">${simBtn(r)}</div><p class="q2">「似た物件として載せる」は、上の2つと一緒に使えます（動画と、ClaudeとMuseが見つけた似た物件をサイトに載せます）</p>` : ''}${!(hasC(r) && hasM(r)) ? `<p class="mut">${hasC(r) ? 'Muse' : 'Claude'}はまだ調べていません。待ってから比べることもできます。</p>` : ''}` : ''}
       ${app && !held(r) && (checked(r) || doubt(r)) && (r.adopted || /^true$/i.test(r.ryu_checked)) ? `<div class="judge">${pick(r, 'none', 'やっぱり違う（サイトから外して調べ直す）', 'ng', 'サイトから外して、ClaudeとMuseに調べ直してもらいますか？')}</div>` : ''}
       ${r.name ? `<details class="cur"><summary>サイトに出す情報（${esc(r.name)}）</summary>
         <p class="rent">${yen(r.rent)}<small>管理費 ${yen(r.fee)}</small></p>
@@ -166,7 +170,7 @@ details{background:#0d0d0d;border:1px solid var(--line);border-radius:10px;paddi
 .btns{display:flex;flex-wrap:wrap;gap:8px}.btn{flex:1 1 140px;text-align:center;min-height:44px;display:flex;align-items:center;justify-content:center;border-radius:10px;border:1px solid #444;color:#fff;text-decoration:none;font-weight:700;font-size:14px;padding:0 10px}.btn.main{background:var(--a);border-color:var(--a)}
 .judge{display:flex;gap:8px;margin-bottom:8px;flex-wrap:wrap}.judge .btn{min-height:52px;font-size:15px}.judge .ok{background:#D97757;border-color:#D97757}.judge .ok2{background:#6B5CE7;border-color:#6B5CE7}.judge .ng{flex:1 1 120px;border-color:#7a2a2a;color:#ff8a80}
 .two{display:grid;grid-template-columns:1fr;gap:8px;margin:8px 0}.ans{border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:#0d0d0d}.ans.picked{border-color:#7be08f}.ans h3{margin:0 0 4px;font-size:13px;color:var(--sub)}.ans .nm{margin:0 0 8px;font-weight:700;font-size:16px}.ans .btn{min-height:40px}.ans details{margin:8px 0 0}
-.mut{color:var(--mut);font-size:13px;margin:4px 0}.q2{margin:2px 0 6px;font-size:12px;color:var(--mut)}.judge .hold{flex:1 1 120px;border-color:#6a5a1a;color:#f2cf5b}.holdbox{background:#2a2412;color:#f2cf5b;border-radius:10px;padding:8px 10px;font-size:13px;margin:6px 0}.holdbox a{color:#fff}.q{margin:6px 0;font-weight:700}.cur{margin-top:8px}
+.mut{color:var(--mut);font-size:13px;margin:4px 0}.q2{margin:2px 0 6px;font-size:12px;color:var(--mut)}.judge .sim{flex:1 1 200px;background:#2a2412;border-color:#6a5a1a;color:#f2cf5b}.judge .hold{flex:1 1 120px;border-color:#6a5a1a;color:#f2cf5b}.holdbox{background:#2a2412;color:#f2cf5b;border-radius:10px;padding:8px 10px;font-size:13px;margin:6px 0}.holdbox a{color:#fff}.q{margin:6px 0;font-weight:700}.cur{margin-top:8px}
 @media(min-width:900px){.two{grid-template-columns:1fr 1fr}}
 .empty,.err{color:var(--sub);text-align:center;padding:40px 10px}.err{color:#ff8a80}
 .v{position:static}.v iframe{max-height:60vh}
@@ -218,6 +222,7 @@ const DK='yi_done';const dget=()=>{try{return JSON.parse(localStorage.getItem(DK
 document.addEventListener('click',async e=>{const b=e.target.closest('button.act');if(!b)return;e.preventDefault();if(b.dataset.confirm&&!confirm(b.dataset.confirm))return;
 const card=b.closest('article');const body={action:b.dataset.action,row:b.dataset.row,side:b.dataset.side};b.disabled=true;const old=b.textContent;b.textContent='送信中…';
 try{const r=await fetch('/api/act',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});const j=await r.json();
+if(j.ok&&b.dataset.keep){toast('「'+old+'」で記録しました',true);b.textContent='✓ '+old;return}
 if(j.ok){toast(j.message||'「'+old+'」で記録しました',true);dset(body.row);if(card){card.style.transition='opacity .4s, max-height .5s';card.style.overflow='hidden';card.style.maxHeight=card.offsetHeight+'px';requestAnimationFrame(()=>{card.style.opacity=0;card.style.maxHeight='0px'});setTimeout(()=>card.remove(),550)}}
 else if(j.needAuth){location.href='/api/act?'+new URLSearchParams(Object.entries(body).filter(([,v])=>v))}
 else{toast(j.message||'うまくいきませんでした',false);b.disabled=false;b.textContent=old}}catch(_){toast('通信に失敗しました',false);b.disabled=false;b.textContent=old}});})();

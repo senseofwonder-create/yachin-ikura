@@ -7,8 +7,9 @@ export async function onRequestGet({ params, request }) {
   const p = items.find(x => x.id === params.id);
   if (!p) return page('ページが見つかりません', '<p class="empty">この物件は掲載を終了したか、URLが間違っています。<br><a href="/">トップへ戻る</a></p>', request, 404);
 
+  if (p.similar) return similarPage(p, items, request);
   const cost = costBreakdown(p);
-  const related = items.filter(x => x.id !== p.id && x.station && x.station === p.station).slice(0, 6);
+  const related = items.filter(x => x.id !== p.id && !x.similar && x.station && x.station === p.station).slice(0, 6);
   const rows = [
     ['家賃', fmtYen(p.rent)], ['管理費・共益費', p.fee != null ? fmtYen(p.fee) : '—'],
     ['敷金 / 礼金', `${p.deposit ?? '—'}ヶ月 / ${p.keyMoney ?? '—'}ヶ月`], ['間取り', p.plan || '—'],
@@ -93,6 +94,33 @@ export async function onRequestGet({ params, request }) {
   </script>`;
 
   return page(`${p.name}の家賃・初期費用｜家賃いくら？`, body, request, 200, desc);
+}
+
+// 部屋は特定できなかった動画：似ている物件と、同じ条件の検索へ案内する
+function similarPage(p, items, request) {
+  const host = u => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch (_) { return ''; } };
+  const site = u => ({ 'suumo.jp': 'SUUMO', 'homes.co.jp': "LIFULL HOME'S", 'athome.co.jp': 'at home', 'chintai.net': 'CHINTAI' }[host(u)] || host(u));
+  const body = `
+  <nav class="crumbs" aria-label="パンくずリスト"><a href="/">ホーム</a><span>›</span><span>似た物件</span></nav>
+  <h1 class="b-title">この部屋ツアーに似た物件</h1>
+  <section class="b-card">
+    <div class="b-chiprow"><span><span class="chip sim">部屋は未特定</span></span></div>
+    <p class="note">この動画の部屋は、当サイトではまだ特定できていません。下は、動画の部屋とよく似ている物件です（動画と同じ部屋ではありません）。</p>
+    <div class="sim-list">
+      ${p.candidates.map(c => `<a href="${esc(c.url)}" target="_blank" rel="noopener nofollow"><span>${esc(c.name)}${c.building ? '（建物の募集中の部屋）' : ''}</span><small>${esc(site(c.url))}で見る</small></a>`).join('')}
+      ${p.similarSearch ? `<a class="search" href="${esc(p.similarSearch)}" target="_blank" rel="noopener nofollow"><span>同じような条件で探す</span><small>${esc(site(p.similarSearch))}で見る</small></a>` : ''}
+    </div>
+  </section>
+  <section class="b-video">
+    <div class="b-videohead"><span>TikTokの投稿 · ${esc(p.creator)}</span><a href="${esc(p.tiktokUrl)}" target="_blank" rel="noopener">元の投稿を見る</a></div>
+    <div class="player-box" id="playerBox">
+      <iframe src="https://www.tiktok.com/player/v1/${esc(p.videoId)}?autoplay=1&amp;muted=1&amp;loop=1&amp;rel=0&amp;description=0&amp;music_info=0" title="TikTokの動画" allow="fullscreen; autoplay; encrypted-media; picture-in-picture" loading="eager"></iframe>
+    </div>
+  </section>
+  <p class="note disclaimer">※似た物件は当サイトが独自に選んだものです。投稿者・TikTokとは関係ありません。募集状況は変わることがあります。</p>`;
+  const res = page('この部屋ツアーに似た物件｜家賃いくら？', body, request, 200, '');
+  res.headers.set('X-Robots-Tag', 'noindex');
+  return res;
 }
 
 function page(title, body, request, status = 200, description = '') {

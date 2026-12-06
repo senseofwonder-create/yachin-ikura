@@ -51,6 +51,16 @@ export function costBreakdown(p) {
   return { items, total: items.reduce((s, i) => s + i.value, 0) };
 }
 
+// 「物件名｜URL」の形の1セルを {name, url} にする
+function splitCandidate(v) {
+  const s = String(v || '').trim();
+  const i = s.lastIndexOf('｜');
+  if (i < 0) return null;
+  const url = s.slice(i + 1).trim();
+  if (!/^https?:\/\//.test(url)) return null;
+  return { name: s.slice(0, i).replace(/（(候補|建物のみ)）/g, '').trim() || '似た物件', url, building: isBuildingPage(url) };
+}
+
 function normalize(r) {
   const p = {
     id: String(r.video_id || '').trim(),
@@ -76,6 +86,19 @@ function normalize(r) {
     publishedAt: r.published_at || '',
     memo: r.memo || '',
   };
+  // 部屋は特定できなかったが「似た物件」として載せる動画（Ryuさんが確認ページで選んだもの）
+  const truthy = v => /^true$/i.test(String(v ?? '').trim());
+  const ready = r.publish_check === '公開OK' && truthy(r.show);
+  if (truthy(r.similar) && !ready) {
+    const seen = new Set();
+    p.similar = true;
+    p.candidates = [r.similar1, r.similar2].map(splitCandidate).filter(c => c && !seen.has(c.url) && seen.add(c.url));
+    p.similarSearch = /^https:\/\//.test(String(r.similar_search || '').trim()) ? String(r.similar_search).trim() : '';
+    p.name = p.candidates.length ? `${p.candidates[0].name}に似た部屋` : '似た物件あり';
+    Object.assign(p, { rent: null, fee: null, deposit: null, keyMoney: null, area: null, age: null, sourceUrl: '', ended: false, checkedAt: '', initialCost: null });
+    p.similarLink = p.candidates.length === 1 && !p.similarSearch ? p.candidates[0].url : (p.candidates.length ? '' : p.similarSearch);
+    return p;
+  }
   const cost = costBreakdown(p);
   p.initialCost = cost ? cost.total : null;
   return p;
@@ -94,7 +117,7 @@ export async function loadProperties() {
   return rows.slice(1)
     .map(cols => Object.fromEntries(head.map((h, i) => [h, (cols[i] ?? '').trim()])))
     .map(normalize)
-    .filter(p => p.videoId && p.name && (p.rent != null || p.ended))
+    .filter(p => p.videoId && (p.similar ? (p.candidates.length || p.similarSearch) : (p.name && (p.rent != null || p.ended))))
     .sort((a, b) => String(b.publishedAt).localeCompare(String(a.publishedAt)));
 }
 
