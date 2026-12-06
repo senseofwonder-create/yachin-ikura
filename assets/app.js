@@ -317,7 +317,7 @@
   function clearPreviews() { clearTimeout(previewTimer); pio?.disconnect(); visiblePreviews.clear(); document.querySelectorAll('[data-preview]').forEach(b => b.replaceChildren()); }
 
   // 一覧の表紙に触れているマスだけ、音なしでプレビューを流す
-  //  ・スマホ：長押し（0.35秒）で流れ始める。指を離しても、別のマスに触れるかスクロールするまで流れ続ける
+  //  ・スマホ：マスに触れた瞬間（スクロールで指が触れたときも）流れ始める。別のマスに触れるか、画面から出るまで流れ続ける
   //  ・パソコン：マウスを乗せると流れる
   //  ・タップ（短く押す）は今まで通り、その動画を開く
   let pv = null, pvTimer = 0, pvSuppressClick = false;
@@ -355,7 +355,7 @@
     clearTimeout(pvTimer);
     if (!tile) return;
     if (e.pointerType === 'mouse') return;
-    pvTimer = setTimeout(() => { pvSuppressClick = true; startPreview(tile); }, 350);
+    startPreview(tile);
   });
   ['pointerup', 'pointercancel'].forEach(ev => document.addEventListener(ev, () => clearTimeout(pvTimer)));
   document.addEventListener('pointerover', e => {
@@ -369,7 +369,12 @@
     pvSuppressClick = false;
   }, true);
   document.addEventListener('contextmenu', e => { if (e.target.closest('.grid .tile')) e.preventDefault(); });
-  document.addEventListener('scroll', () => { if (pv && !pv.tile.matches(':hover')) stopPreview(); }, { capture: true, passive: true });
+  // プレビュー中のマスが画面から出たら止める（スクロールしただけでは止めない）
+  document.addEventListener('scroll', () => {
+    if (!pv) return;
+    const r = pv.tile.getBoundingClientRect();
+    if (r.bottom < 0 || r.top > window.innerHeight) stopPreview();
+  }, { capture: true, passive: true });
 
   // ---- 画面の切り替え ----
   function setView(view) {
