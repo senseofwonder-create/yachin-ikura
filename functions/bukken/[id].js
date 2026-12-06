@@ -32,8 +32,8 @@ export async function onRequestGet({ params, request }) {
   </section>
 
   <section class="b-card">
-    <div class="b-chiprow"><span><span class="tier ${p.tier === 'building' ? 'bldg' : 'room'}">${p.tier === 'building' ? '建物まで特定' : '部屋まで特定'}</span></span><span>${esc((p.tier === 'building' && p.bldgCheckedAt) || p.checkedAt)}時点</span></div>
-    ${p.tier === 'building' ? `<p class="note">建物は特定できましたが、動画の部屋は特定できていません（募集が終わっている可能性があります）。${p.bldgRange ? '下は、同じ建物で今募集中の部屋の家賃です。' : p.rent != null ? '家賃は募集していたときの目安です。' : ''}</p>` : ''}
+    <div class="b-chiprow"><span><span class="tier ${p.tier === 'building' ? 'bldg' : 'room'}">${p.tier === 'building' ? '同じ建物の掲載' : '同じ部屋の掲載'}</span></span><span>${esc((p.tier === 'building' && p.bldgCheckedAt) || p.checkedAt)}時点</span></div>
+    ${p.tier === 'building' ? `<p class="note">動画と同じ建物の掲載です。動画のお部屋そのものは、募集が終わっている場合があります。${p.bldgRange ? '下は、同じ建物で今募集中の部屋の家賃です。' : p.rent != null ? '家賃は募集していたときの目安です。' : ''}</p>` : ''}
     ${p.tier === 'building' && p.bldgRange ? `<p class="b-rangelabel">この建物の家賃（募集中${p.bldgRange.count}室）</p>
     <div class="b-rent"><strong>${p.bldgRange.min === p.bldgRange.max ? fmtMan(p.bldgRange.min) : `${fmtMan(p.bldgRange.min).replace('万円', '')}〜${fmtMan(p.bldgRange.max)}`}</strong></div>
     ${p.bldgNote ? `<p class="b-bnote">${esc(p.bldgNote)}</p>` : ''}
@@ -125,8 +125,8 @@ function similarPage(p, items, request) {
   ${bc.html}
   <h1 class="b-title">${esc(p.name)}</h1>
   <section class="b-card">
-    <div class="b-chiprow"><span><span class="chip sim">部屋は未特定</span></span></div>
-    <p class="note">この動画の部屋は、当サイトではまだ特定できていません。下は、動画の部屋とよく似ている物件です（動画と同じ部屋ではありません）。</p>
+    <div class="b-chiprow"><span><span class="tier sim">似ている物件</span></span></div>
+    <p class="note">この動画のお部屋の掲載は、まだ見つかっていません。下は、動画のお部屋と雰囲気の似ている物件です（動画と同じお部屋ではありません）。</p>
     <div class="sim-list">
       ${candidateCards(p.candidates)}
       ${p.similarSearch ? `<a class="search" href="${esc(p.similarSearch)}" target="_blank" rel="noopener nofollow"><span>同じような条件で探す</span><small>${esc(site(p.similarSearch))}で見る</small></a>` : ''}
