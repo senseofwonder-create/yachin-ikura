@@ -1,4 +1,4 @@
-:root { --accent: #E8453C; --bg: #000; --card: #141414; --line: #262626; --sub: #bbb; --muted: #999; --top: 56px; --tab: 64px; }
+:root { --accent: #E8453C; --bg: #000; --card: #141414; --line: #262626; --sub: #bbb; --muted: #999; --top: 56px; --tab: calc(50px + env(safe-area-inset-bottom)); }
 * { box-sizing: border-box; }
 html, body { margin: 0; background: var(--bg); color: #fff; font-family: "Hiragino Sans", "Noto Sans JP", "Yu Gothic", system-ui, sans-serif; }
 a { color: #9cc2ff; }
@@ -192,3 +192,7 @@ button { font-family: inherit; color: inherit; }
 /* 物件ページなどにも下のメニュー：最後の部分がメニューに隠れないように */
 .page { padding-bottom: calc(var(--tab) + env(safe-area-inset-bottom)); }
 .tabbar [aria-current="page"] { color: #fff; }
+
+/* 下のメニューを少し小さく */
+.tabbar svg { width: 20px; height: 20px; }
+.tabbar > * { gap: 1px; font-size: 10px; }
