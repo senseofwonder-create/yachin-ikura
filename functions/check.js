@@ -97,7 +97,7 @@ export async function onRequestGet({ request, env }) {
   const isSim = r => /^true$/i.test(r.similar || '');
   const simBtn = r => isSim(r)
     ? `<button type="button" class="btn sim act" data-keep="1" data-action="pick" data-row="${esc(r.row)}" data-side="unsimilar">「似た物件」の掲載をやめる</button>`
-    : (r.c_url || r.m_url) ? `<button type="button" class="btn sim act" data-keep="1" data-action="pick" data-row="${esc(r.row)}" data-side="similar">似た物件としてサイトに載せる</button>` : '';
+    : (r.c_url || r.m_url || r.similar1 || r.similar2) ? `<button type="button" class="btn sim act" data-keep="1" data-action="pick" data-row="${esc(r.row)}" data-side="similar">似た物件としてサイトに載せる</button>` : '';
   const cards = list.map(r => `
   <article class="c">
     <div class="v">${r.video_id ? `<div class="vw"><button type="button" class="fc" data-id="${esc(r.video_id)}"><img class="cv" loading="lazy" alt="" src="/api/cover?id=${esc(r.video_id)}&amp;u=${encodeURIComponent(posterOf(r))}" onerror="this.remove()"><span class="ov"><span class="pl">▶</span><small>タップで再生</small></span></button>

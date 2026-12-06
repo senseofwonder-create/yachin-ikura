@@ -368,22 +368,32 @@ function pick_(row, side) {
 
     const c = `${get('Claude：物件名') || '特定できず'}${get('Claude：一番近い') ? '（' + get('Claude：一番近い') + '）' : ''}`;
     const m = `${get('Muse：物件名') || '特定できず'}${get('Muse：一番近い') ? '（' + get('Muse：一番近い') + '）' : ''}`;
+    // ClaudeとMuseの答え（違っていても似ている物件）を「似た物件1（Claude）・2（Muse）」に保存しておく。答えがない方は前の保存をそのまま残す
+    // 形：AI名｜物件名｜URL｜確度｜根拠
+    const slot = { Claude: '似た物件1', Muse: '似た物件2' };
+    const answerOf = w => {
+      const u = String(get(w + '：一番近い') || '').trim();
+      if (!/^https?:\/\//.test(u)) return null;
+      return { url: u, text: [w, String(get(w + '：物件名') || '似た物件').trim(), u, String(get(w + '：確度') || '').trim(), String(get(w + '：根拠') || '').replace(/｜/g, '／').trim().slice(0, 1500)].join('｜') };
+    };
+    const saveSimilar = (except) => ['Claude', 'Muse'].forEach(w => {
+      if (w === except) return;
+      const a = answerOf(w);
+      if (a) set(slot[w], a.text);
+    });
     if (side === 'similar') {
       // 似た物件として載せる：いまのClaude・Museの答えを「似た物件1・2」に写しておく（このあと調べ直しで答えが消えても残る）
-      const items = [['Claude：物件名', 'Claude：一番近い'], ['Muse：物件名', 'Muse：一番近い']]
-        .map(([n, u]) => [String(get(n) || '').trim(), String(get(u) || '').trim()])
-        .filter(([, u]) => /^https?:\/\//.test(u));
-      const uniq = items.filter((x, i) => items.findIndex(y => y[1] === x[1]) === i);
-      set('似た物件1', uniq[0] ? `${uniq[0][0] || '似た物件'}｜${uniq[0][1]}` : '');
-      set('似た物件2', uniq[1] ? `${uniq[1][0] || '似た物件'}｜${uniq[1][1]}` : '');
+      saveSimilar();
+      const has = !!(get('似た物件1') || get('似た物件2'));
       set('似た物件として掲載', true);
-      return resultPage_(uniq.length ? `${row}行目を「似た物件」としてサイトに載せます（反映まで数分）。` : `${row}行目を「似た物件」にしました。候補のURLがないので、AIが同じ条件の検索ページを用意したらサイトに載ります。`, true);
+      return resultPage_(has ? `${row}行目を「似た物件」としてサイトに載せます（反映まで数分）。` : `${row}行目を「似た物件」にしました。候補のURLがないので、AIが同じ条件の検索ページを用意したらサイトに載ります。`, true);
     }
     if (side === 'unsimilar') {
       set('似た物件として掲載', false);
       return resultPage_(`${row}行目の「似た物件」の掲載をやめました。`, true);
     }
     if (side === 'hold') {
+      saveSimilar();
       // 保留：答えはそのまま残し、AIは調べ直さない。Ryuさんが投稿者に聞いて、情報が入ったら調べ直す
       set('どちらが正しい', '保留');
       set('Ryu確認', false);
@@ -393,6 +403,7 @@ function pick_(row, side) {
       return resultPage_(`${row}行目を保留にしました。「投稿者に聞く」ページに出ます。`, true);
     }
     if (side === 'none') {
+      saveSimilar();
       ['Claude：物件名', 'Claude：一番近い', 'Claude：確度', 'Claude：根拠', 'Muse：物件名', 'Muse：一番近い', 'Muse：確度', 'Muse：根拠', 'どちらが正しい'].forEach(h => set(h, ''));
       set('Ryu確認', false);
       set('サイトに表示', false);
@@ -404,6 +415,12 @@ function pick_(row, side) {
     }
 
     const who = side === 'claude' ? 'Claude' : 'Muse';
+    // 採用されなかった方の答えは「似た物件」として残す（同じ物件なら残さない）。採用した方の枠は、正解なので空ける
+    const other = who === 'Claude' ? 'Muse' : 'Claude';
+    const oa = answerOf(other), wa = answerOf(who);
+    if (oa && (!wa || bc(oa.url) !== bc(wa.url))) set(slot[other], oa.text);
+    else if (oa) set(slot[other], '');
+    set(slot[who], '');
     const name = get(who + '：物件名');
     const url = get(who + '：一番近い');
     if (!url) return resultPage_(`${who}の答えにURLがありません。`, false);

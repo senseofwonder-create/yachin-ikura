@@ -51,14 +51,38 @@ export function costBreakdown(p) {
   return { items, total: items.reduce((s, i) => s + i.value, 0) };
 }
 
-// 「物件名｜URL」の形の1セルを {name, url} にする
+// 「似た物件」の1セル（AI名｜物件名｜URL｜確度｜根拠。古い形は 物件名｜URL）を読む
+// 公開用の調査メモ：社内向けの文（行番号・確認日・Ryuさん・URL・ほかの候補など）を文ごと取り除く
+const cleanNote = t => String(t || '')
+  .replace(/【[^】]*】/g, '')
+  .split('。')
+  .map(x => x.trim())
+  .filter(x => x && !/行目|確認日|Ryu|https?:\/\/|建物ページ：|他の候補|ほかの候補|根拠に含めず|書き換えて/.test(x))
+  .join('。')
+  .replace(/一致した点/g, '似ている点').replace(/一致/g, '共通')
+  .replace(/（\d{4}[/-]\d{1,2}[/-]\d{1,2}[^）]*）/g, '')
+  .replace(/\s+/g, ' ').trim()
+  .replace(/([^。])$/, '$1。')
+  .slice(0, 400);
+const cleanName = n => String(n || '').replace(/（(候補|建物のみ)）/g, '').trim();
+const roomKey = u => (String(u).match(/bc[=_](\d+)/) || [])[1] || String(u).replace(/[?#].*$/, '').replace(/\/$/, '');
 function splitCandidate(v) {
-  const s = String(v || '').trim();
-  const i = s.lastIndexOf('｜');
-  if (i < 0) return null;
-  const url = s.slice(i + 1).trim();
-  if (!/^https?:\/\//.test(url)) return null;
-  return { name: s.slice(0, i).replace(/（(候補|建物のみ)）/g, '').trim() || '似た物件', url, building: isBuildingPage(url) };
+  const parts = String(v || '').split('｜').map(x => x.trim());
+  let who = '';
+  if (/^(Claude|Muse)$/.test(parts[0])) who = parts.shift();
+  const [name, url, conf, ...ev] = parts;
+  if (!/^https?:\/\//.test(url || '')) return null;
+  return { name: cleanName(name) || '似た物件', url, building: isBuildingPage(url), notes: who || ev.length ? [{ who, note: cleanNote(ev.join('｜')) }] : [] };
+}
+// 同じ物件（同じURL・同じ建物名）は1件にまとめる
+function mergeCandidates(list) {
+  const out = [];
+  list.filter(Boolean).forEach(c => {
+    const same = out.find(o => roomKey(o.url) === roomKey(c.url) || (o.name && o.name === c.name));
+    if (same) same.notes.push(...c.notes); else out.push({ ...c, notes: [...c.notes] });
+  });
+  out.forEach(c => { c.who = [...new Set(c.notes.map(n => n.who).filter(Boolean))].join('と'); c.notes = c.notes.filter(n => n.note); });
+  return out;
 }
 
 function normalize(r) {
@@ -90,15 +114,16 @@ function normalize(r) {
   const truthy = v => /^true$/i.test(String(v ?? '').trim());
   const ready = r.publish_check === '公開OK' && truthy(r.show);
   if (truthy(r.similar) && !ready) {
-    const seen = new Set();
     p.similar = true;
-    p.candidates = [r.similar1, r.similar2].map(splitCandidate).filter(c => c && !seen.has(c.url) && seen.add(c.url));
+    p.candidates = mergeCandidates([r.similar1, r.similar2].map(splitCandidate));
     p.similarSearch = /^https:\/\//.test(String(r.similar_search || '').trim()) ? String(r.similar_search).trim() : '';
     p.name = p.candidates.length ? `${p.candidates[0].name}に似た部屋` : '似た物件あり';
     Object.assign(p, { rent: null, fee: null, deposit: null, keyMoney: null, area: null, age: null, sourceUrl: '', ended: false, checkedAt: '', initialCost: null });
     p.similarLink = p.candidates.length === 1 && !p.similarSearch ? p.candidates[0].url : (p.candidates.length ? '' : p.similarSearch);
     return p;
   }
+  // 特定できた物件にも、採用されなかった方の答えを「似た物件」として付ける（掲載している部屋と同じものは除く）
+  p.candidates = mergeCandidates([r.similar1, r.similar2].map(splitCandidate)).filter(c => roomKey(c.url) !== roomKey(p.sourceUrl) && c.name !== cleanName(p.name));
   const cost = costBreakdown(p);
   p.initialCost = cost ? cost.total : null;
   return p;

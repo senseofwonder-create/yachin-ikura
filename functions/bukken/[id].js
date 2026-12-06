@@ -53,6 +53,8 @@ export async function onRequestGet({ params, request }) {
     <p class="note">日割り家賃は入居日で変わるので含めていません。保証会社や不動産会社によって金額は変わります。正確な金額は申し込み前に確認してください。</p>
   </section>` : ''}
 
+  ${p.candidates && p.candidates.length ? `<section><h2>この部屋に似た物件</h2><p class="note">調べる中で見つかった、動画の部屋とよく似た物件です（動画の部屋とは別の物件です）。</p><div class="sim-list">${candidateCards(p.candidates)}</div></section>` : ''}
+
   ${p.memo ? `<section><h2>ひとことメモ</h2><p class="memo">${esc(p.memo)}</p></section>` : ''}
 
   ${related.length ? `<section><h2>${esc(p.station)}駅のほかの物件</h2><div class="rel-grid">${related.map(x => `
@@ -96,18 +98,27 @@ export async function onRequestGet({ params, request }) {
   return page(`${p.name}の家賃・初期費用｜家賃いくら？`, body, request, 200, desc);
 }
 
+const host = u => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch (_) { return ''; } };
+const site = u => ({ 'suumo.jp': 'SUUMO', 'homes.co.jp': "LIFULL HOME'S", 'athome.co.jp': 'at home', 'chintai.net': 'CHINTAI' }[host(u)] || host(u));
+// 似た物件のカード：どのAIが挙げたか、何が似ているか（調査メモ）を一緒に見せる
+const candidateCards = list => list.map(c => `
+      <div class="sim-item">
+        <p class="sim-name">${esc(c.name)}${c.building ? '<small>（建物の募集中の部屋）</small>' : ''}</p>
+        ${c.who ? `<p class="sim-who">${esc(c.who)}が見つけた物件</p>` : ''}
+        ${c.notes.map(n => `<p class="sim-note">${n.who ? `<b>${esc(n.who)}の調査メモ：</b>` : ''}${esc(n.note)}</p>`).join('')}
+        <a href="${esc(c.url)}" target="_blank" rel="noopener nofollow">${esc(site(c.url))}でこの物件を見る</a>
+      </div>`).join('');
+
 // 部屋は特定できなかった動画：似ている物件と、同じ条件の検索へ案内する
 function similarPage(p, items, request) {
-  const host = u => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch (_) { return ''; } };
-  const site = u => ({ 'suumo.jp': 'SUUMO', 'homes.co.jp': "LIFULL HOME'S", 'athome.co.jp': 'at home', 'chintai.net': 'CHINTAI' }[host(u)] || host(u));
   const body = `
   <nav class="crumbs" aria-label="パンくずリスト"><a href="/">ホーム</a><span>›</span><span>似た物件</span></nav>
-  <h1 class="b-title">この部屋ツアーに似た物件</h1>
+  <h1 class="b-title">${esc(p.name)}</h1>
   <section class="b-card">
     <div class="b-chiprow"><span><span class="chip sim">部屋は未特定</span></span></div>
     <p class="note">この動画の部屋は、当サイトではまだ特定できていません。下は、動画の部屋とよく似ている物件です（動画と同じ部屋ではありません）。</p>
     <div class="sim-list">
-      ${p.candidates.map(c => `<a href="${esc(c.url)}" target="_blank" rel="noopener nofollow"><span>${esc(c.name)}${c.building ? '（建物の募集中の部屋）' : ''}</span><small>${esc(site(c.url))}で見る</small></a>`).join('')}
+      ${candidateCards(p.candidates)}
       ${p.similarSearch ? `<a class="search" href="${esc(p.similarSearch)}" target="_blank" rel="noopener nofollow"><span>同じような条件で探す</span><small>${esc(site(p.similarSearch))}で見る</small></a>` : ''}
     </div>
   </section>
@@ -118,9 +129,8 @@ function similarPage(p, items, request) {
     </div>
   </section>
   <p class="note disclaimer">※似た物件は当サイトが独自に選んだものです。投稿者・TikTokとは関係ありません。募集状況は変わることがあります。</p>`;
-  const res = page('この部屋ツアーに似た物件｜家賃いくら？', body, request, 200, '');
-  res.headers.set('X-Robots-Tag', 'noindex');
-  return res;
+  const names = p.candidates.map(c => c.name).join('、');
+  return page(`${p.name}｜TikTok部屋ツアーと似た物件｜家賃いくら？`, body, request, 200, `TikTokの部屋ツアー動画と、よく似た物件（${names}）を、何が似ているかの調査メモ付きで紹介します。`);
 }
 
 function page(title, body, request, status = 200, description = '') {
