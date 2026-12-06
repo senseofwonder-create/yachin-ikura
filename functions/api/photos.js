@@ -45,7 +45,29 @@ export async function onRequestGet({ request }) {
     seen.add(key);
     return true;
   }).slice(0, 30);
-  return json({ photos });
+  return json({ photos, facts: readFacts(html) });
+}
+
+// 部屋ページから、間取り・広さ・階・築年数・家賃などを読む（SUUMO・HOME'Sなどの表の見出しを手がかりにする）
+function readFacts(html) {
+  const text = html
+    .replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/gi, ' ')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&#x?[0-9a-f]+;/gi, ' ')
+    .replace(/m²|㎡|m2/g, '㎡')
+    .replace(/\s+/g, ' ');
+  const pick = re => { const m = text.match(re); return m ? m[1].trim() : ''; };
+  const f = {
+    rent: pick(/(?:賃料|家賃)?\s*(\d+(?:\.\d+)?万円)\s*(?:管理費|（管理費|\/)/) || pick(/賃料\s*[:：]?\s*(\d+(?:\.\d+)?万円)/),
+    fee: pick(/管理費(?:・共益費)?\s*[:：]?\s*([\d,]+円|[\d.]+万円)/),
+    plan: pick(/間取り\s*[:：]?\s*(ワンルーム|\d[SLDKR]{1,4}(?:\+S)?)/),
+    area: pick(/専有面積\s*[:：]?\s*([\d.]+㎡)/),
+    floor: pick(/(?:所在階(?:\s*\/\s*階数)?|(?:^|\s)階)\s*[:：]?\s*((?:地下)?\d+階(?:\s*\/\s*(?:地下\d+地上)?\d+階建)?)/),
+    age: pick(/築年(?:数|月)\s*[:：]?\s*(新築|築\d+年|\d{4}年\d{1,2}月(?:\s*（築\d+年）)?)/),
+    dir: pick(/(?:向き|主要採光面)\s*[:：]?\s*([東西南北]{1,2})/),
+    addr: pick(/所在地\s*[:：]?\s*((?:東京都|神奈川県|千葉県|埼玉県)[^\s]{2,20})/),
+  };
+  return Object.fromEntries(Object.entries(f).filter(([, v]) => v));
 }
 
 const json = obj => new Response(JSON.stringify(obj), { headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'private, max-age=600' } });
