@@ -95,7 +95,7 @@ export async function onRequestGet({ request, env }) {
       <p class="nm">${esc(name || '（物件名なし）')} ${confBadge(conf)}</p>
       ${(u && isBuildingPage(u)) || /建物のみ/.test(name || '') ? '<p class="bldg">建物までは特定。動画の部屋は募集終了の可能性あり（リンク先は建物のページ）</p>' : ''}
       ${u ? `<div class="pics" data-src="${esc(u)}"><span class="mut">写真を読み込み中…</span></div>
-      <a class="btn" href="${esc(u)}" target="_blank" rel="noopener">${esc(portal(u))}を開く</a>` : '<p class="warnbox">ポータルのリンクがまだありません（AIが建物のページを探して追加します）</p>'}
+      <a class="btn" href="${esc(u)}" target="_blank" rel="noopener">${esc(portal(u))}を開く</a>` : /特定できず/.test(conf || '') ? `<p class="mut">${who}は調べた結果、候補の物件を見つけられませんでした（調べた範囲は「根拠」に書いてあります）</p>` : '<p class="warnbox">ポータルのリンクがまだありません（AIが建物のページを探して追加します）</p>'}
       ${ev ? `<details><summary>根拠</summary><p>${esc(ev)}</p></details>` : ''}
     </section>`;
   };
