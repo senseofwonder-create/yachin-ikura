@@ -179,3 +179,12 @@ button { font-family: inherit; color: inherit; }
 .sub-link.other { background: transparent; color: #fff; border: 1px solid #555; }
 .sub-link.sim { background: #f2cf5b; }
 .card.has-link .player-box { max-height: calc(100% - 166px); }
+
+/* はじめに読んでほしいこと（初回だけ） */
+.sheet.intro { overflow: visible; padding-top: 30px; }
+.intro-cat { position: absolute; top: -30px; right: 24px; }
+.intro-list { margin: 8px 0 0; padding: 0 0 0 18px; display: grid; gap: 10px; }
+.intro-list li { font-size: 13px; color: #ccc; line-height: 1.7; }
+.intro-list b { display: block; color: #fff; font-size: 14px; }
+.intro-note { margin: 14px 0 0 !important; font-size: 11px !important; color: var(--muted) !important; }
+.b-info { margin-top: -6px; }

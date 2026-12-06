@@ -48,6 +48,7 @@ ${ld}
 <header class="top"><a class="logo" href="/">家賃いくら<span>？</span></a><span class="tag">家賃がわかる部屋ツアー</span></header>
 <main class="b-main">${body}</main>
 <footer class="foot"><a href="/">ホーム</a><a href="/eki/">駅から探す</a><a href="/about.html">このサイトについて</a><a href="/about.html#contact">お問い合わせ</a><small>© 家賃いくら？</small></footer>
+<script src="/assets/intro.js" defer></script>
 </body></html>`;
   return new Response(html, { status, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'public, max-age=120' } });
 }

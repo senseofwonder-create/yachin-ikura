@@ -27,6 +27,10 @@ export async function onRequestGet({ params, request }) {
   <h1 class="b-title">${esc(p.name)}の家賃・初期費用</h1>
   <p class="b-sub">${esc([stationText(p), p.plan, p.area != null ? `${p.area}㎡` : ''].filter(Boolean).join(' · '))}</p>
 
+  <section class="b-info"><h2>物件情報</h2>
+    <div class="info-grid">${rows.map(([k, v]) => `<div><span>${k}</span><b>${k === '出典' ? v : esc(v)}</b></div>`).join('')}</div>
+  </section>
+
   <section class="b-card">
     <div class="b-chiprow"><span><span class="chip">当サイト調べ</span>${p.ended ? '<span class="chip ended">募集終了の可能性</span>' : ''}</span><span>${esc(p.checkedAt)}時点</span></div>
     ${p.ended ? `<p class="note">建物は特定できましたが、動画の部屋は募集が終わっている可能性があります。${p.rent != null ? '家賃は募集していたときの目安です。' : ''}同じ建物で今募集中の部屋は、下のボタンから見られます。</p>` : ''}
@@ -47,9 +51,6 @@ export async function onRequestGet({ params, request }) {
     </div>
   </section>
 
-  <section><h2>物件情報</h2>
-    <div class="info-grid">${rows.map(([k, v]) => `<div><span>${k}</span><b>${k === '出典' ? v : esc(v)}</b></div>`).join('')}</div>
-  </section>
 
   ${cost ? `<section><h2>初期費用の概算 <small>あくまで目安です</small></h2>
     <div class="cost-box">${cost.items.map(i => `<div class="cost-row"><div><span>${i.label}</span><small>${esc(i.note)}</small></div><b>${fmtYen(i.value)}</b></div>`).join('')}
