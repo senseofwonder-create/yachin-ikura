@@ -250,3 +250,8 @@ html { scroll-behavior: smooth; }
 #cost { scroll-margin-top: calc(var(--top) + 12px); }
 a.b-cost { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; text-decoration: none; color: var(--sub); }
 .b-cost-go { margin-left: auto; font-size: 12px; font-weight: 700; color: var(--link); }
+
+/* 物件ページのいいね（フィードと同じハート） */
+.b-like { display: flex; align-items: center; justify-content: center; gap: 6px; }
+.b-like svg { fill: none; stroke: var(--text); }
+.b-like.on svg { fill: var(--accent); stroke: var(--accent); }

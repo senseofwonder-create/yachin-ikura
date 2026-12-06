@@ -46,7 +46,7 @@ export async function onRequestGet({ params, request }) {
     ${p.ended && p.bldgPage ? `<a class="b-bldg" href="${esc(p.bldgPage)}" target="_blank" rel="noopener nofollow">この建物の募集中の部屋を見る</a>`
       : p.buildingUrl ? `<a class="b-bldg b-other" href="${esc(p.buildingUrl)}" target="_blank" rel="noopener nofollow">この建物の他の部屋を見る（賃貸）</a>` : ''}
     <div class="b-actions">
-      <button class="btn-ghost" id="likeBtn" type="button" data-id="${esc(p.id)}">いいね</button>
+      <button class="btn-ghost b-like" id="likeBtn" type="button" data-id="${esc(p.id)}" aria-pressed="false"><svg width="20" height="20" viewBox="0 0 24 24" stroke-width="1.8" aria-hidden="true"><path d="M12 20.5s-7.5-4.6-9.2-9.3C1.7 8 3.9 4.5 7.3 4.5c2 0 3.4 1.1 4.7 2.7 1.3-1.6 2.7-2.7 4.7-2.7 3.4 0 5.6 3.5 4.5 6.7-1.7 4.7-9.2 9.3-9.2 9.3z"/></svg><span>いいね</span></button>
       <button class="btn-ghost" id="shareBtn" type="button">シェア</button>
     </div>
   </section>
@@ -98,7 +98,7 @@ if(d.type==='onPlayerReady'){ok=true;setTimeout(show,700);}if(d.type==='onStateC
       });
       var KEY = 'yi_likes', btn = document.getElementById('likeBtn'), id = btn.dataset.id;
       function get() { try { return JSON.parse(localStorage.getItem(KEY) || '[]'); } catch (_) { return []; } }
-      function paint() { var on = get().indexOf(id) >= 0; btn.textContent = on ? 'いいね済み' : 'いいね'; btn.classList.toggle('on', on); }
+      function paint() { var on = get().indexOf(id) >= 0; btn.querySelector('span').textContent = on ? 'いいね済み' : 'いいね'; btn.classList.toggle('on', on); btn.setAttribute('aria-pressed', on); }
       btn.addEventListener('click', function () {
         var l = get(), i = l.indexOf(id); if (i >= 0) l.splice(i, 1); else l.push(id);
         try { localStorage.setItem(KEY, JSON.stringify(l)); } catch (_) {}
