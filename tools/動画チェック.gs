@@ -87,6 +87,7 @@ function checkVideos() {
   // 5分ごとに動く：確認ページで押されたボタンをシートに書く。動画と掲載ページの確認は6時間ごと（メニューから押したときは毎回）
   ensureFastTrigger_();
   try { pullActions_(); } catch (err) { console.log('pullActions_: ' + err); }
+  try { saveLateAnswers_(); } catch (err) { console.log('saveLateAnswers_: ' + err); }
   let manual = false;
   try { SpreadsheetApp.getUi(); manual = true; } catch (_) {}
   const props = PropertiesService.getScriptProperties();
@@ -105,6 +106,46 @@ function ensureFastTrigger_() {
   ScriptApp.newTrigger('checkVideos').timeBased().everyMinutes(5).create();
   if (!triggers.some(t => t.getHandlerFunction() === 'whenEdited')) ScriptApp.newTrigger('whenEdited').forSpreadsheet(SpreadsheetApp.openById(SPREADSHEET_ID)).onEdit().create();
   props.setProperty('trigger_v', '2');
+}
+
+/**
+ * 正解を選んだあとに、もう一方のAIが答えを出したとき：違う物件なら「似た物件」に保存する（同じ物件なら保存しない）
+ * 例：Claudeを正解にした行で、あとからMuseが答えを書いた → Museの答えを「似た物件2」へ
+ */
+function saveLateAnswers_() {
+  const sheet = SpreadsheetApp.openById(SPREADSHEET_ID).getSheetByName(SHEET_NAME);
+  const values = sheet.getDataRange().getValues();
+  const head = values[0].map(String);
+  const c = name => head.findIndex(h => h.indexOf(name) === 0);
+  const COL = {
+    ay: c('どちらが正しい'), s1: c('似た物件1'), s2: c('似た物件2'), name: c('建物名'), src: c('出典1'),
+    Claude: { n: c('Claude：物件名'), u: c('Claude：一番近い'), k: c('Claude：確度'), e: c('Claude：根拠') },
+    Muse: { n: c('Muse：物件名'), u: c('Muse：一番近い'), k: c('Muse：確度'), e: c('Muse：根拠') },
+  };
+  if (COL.ay < 0 || COL.s1 < 0 || COL.s2 < 0) return;
+  const key = u => (String(u).match(/bc[=_](\d+)/) || [])[1] || String(u).replace(/[?#].*$/, '').replace(/\/$/, '');
+  const norm = n => String(n || '').replace(/（[^）]*）/g, '').normalize('NFKC').replace(/\s+/g, '').toLowerCase();
+  for (let i = 1; i < values.length; i++) {
+    const row = values[i];
+    const ay = String(row[COL.ay] || '');
+    const picked = ay.indexOf('Claude') === 0 ? 'Claude' : ay.indexOf('Muse') === 0 ? 'Muse' : '';
+    if (!picked) continue;
+    const other = picked === 'Claude' ? 'Muse' : 'Claude';
+    const slotCol = other === 'Claude' ? COL.s1 : COL.s2;
+    if (String(row[slotCol] || '')) continue;                     // もう保存してある
+    const o = COL[other];
+    const url = String(row[o.u] || '').trim();
+    const conf = String(row[o.k] || '');
+    if (!/^https?:\/\//.test(url) || !conf || /調査中/.test(conf)) continue;   // まだ答えが出ていない
+    // 正解として採用した物件（出典1・建物名、なければ採用した方のAIの答え）と同じなら保存しない
+    const pu = String(row[COL.src] || row[COL[picked].u] || '');
+    const pn = String(row[COL.name] || row[COL[picked].n] || '');
+    const buildingOnly = ay.indexOf('（建物のみ）') >= 0;
+    if ((pu && key(pu) === key(url)) || (norm(pn) && norm(pn) === norm(row[o.n]))) continue;
+    if (buildingOnly && norm(pn) && norm(row[o.n]).indexOf(norm(pn)) >= 0) continue;
+    const text = [other, String(row[o.n] || '似た物件').trim(), url, conf, String(row[o.e] || '').replace(/｜/g, '／').trim().slice(0, 1500)].join('｜');
+    sheet.getRange(i + 1, slotCol + 1).setValue(text);
+  }
 }
 
 /** 確認ページ・投稿者に聞くページで押されたボタンを取りに行って、シートに書く */
