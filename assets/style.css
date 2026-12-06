@@ -188,3 +188,7 @@ button { font-family: inherit; color: inherit; }
 .intro-list b { display: block; color: #fff; font-size: 14px; }
 .intro-note { margin: 14px 0 0 !important; font-size: 11px !important; color: var(--muted) !important; }
 .b-info { margin-top: -6px; }
+
+/* 物件ページなどにも下のメニュー：最後の部分がメニューに隠れないように */
+.page { padding-bottom: calc(var(--tab) + env(safe-area-inset-bottom)); }
+.tabbar [aria-current="page"] { color: #fff; }

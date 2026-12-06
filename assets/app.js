@@ -31,6 +31,9 @@
     renderFeed();
     renderList();
     updateLikeCount();
+    // 物件ページなどの下メニューから来たとき（?view=list / ?view=liked）は、その画面を開く
+    const view = new URLSearchParams(location.search).get('view');
+    if (view === 'list' || view === 'liked') { setView(view); history.replaceState(null, '', '/'); }
     const want = new URLSearchParams(location.search).get('v');
     if (want) scrollToItem(want);
   }
