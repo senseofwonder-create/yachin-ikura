@@ -52,6 +52,7 @@
           <button type="button" class="icon-btn like${liked.has(p.id) ? ' on' : ''}" aria-label="いいね" aria-pressed="${liked.has(p.id)}" data-like="${esc(p.id)}"><svg width="20" height="20" viewBox="0 0 24 24" stroke-width="1.8" aria-hidden="true">${HEART}</svg></button>
           <a class="detail-btn" href="/bukken/${encodeURIComponent(p.id)}">詳細</a>
           ${p.similar ? `<a class="bldg-btn sim-btn" href="${esc(p.similarLink || '/bukken/' + encodeURIComponent(p.id))}"${p.similarLink ? ' target="_blank" rel="noopener nofollow"' : ''}>似た物件を見る</a>` : ''}
+          ${p.buildingUrl ? `<a class="bldg-btn other-btn" href="${esc(p.buildingUrl)}" target="_blank" rel="noopener nofollow">この建物の他の部屋を見る</a>` : ''}
           ${p.ended && p.sourceUrl ? `<a class="bldg-btn" href="${esc(p.sourceUrl)}" target="_blank" rel="noopener nofollow">この建物の募集中の部屋を見る</a>` : ''}
         </section>
       </article>`).join('');

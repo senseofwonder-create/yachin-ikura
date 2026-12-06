@@ -91,7 +91,7 @@ export async function onRequestGet({ request, env }) {
     const k = who === 'Claude' ? 'c' : 'm';
     const name = r[k + '_name'], u = r[k + '_url'], conf = r[k + '_conf'], ev = r[k + '_evidence'];
     if (!conf && !u && !name) return `<section class="ans none"><h3>${who}の答え</h3><p class="mut">まだ調べていません</p></section>`;
-    return `<section class="ans ${r.adopted === who ? 'picked' : ''}"><h3>${who}の答え${r.adopted === who ? ' <span class="b ok">採用</span>' : ''}</h3>
+    return `<section class="ans ${r.adopted === who ? 'picked' : ''}"><h3>${who}の答え${r.adopted === who ? ' <span class="b ok">採用</span>' : r.adopted === who + '（建物のみ）' ? ' <span class="b warn">建物だけ採用</span>' : ''}</h3>
       <p class="nm">${esc(name || '（物件名なし）')} ${confBadge(conf)}</p>
       ${(u && isBuildingPage(u)) || /建物のみ/.test(name || '') ? '<p class="bldg">建物までは特定。動画の部屋は募集終了の可能性あり（リンク先は建物のページ）</p>' : ''}
       ${u ? `<div class="pics" data-src="${esc(u)}"><span class="mut">写真を読み込み中…</span></div>
@@ -120,7 +120,10 @@ export async function onRequestGet({ request, env }) {
       ${app && !checked(r) && !held(r) && (hasC(r) || hasM(r)) ? `<p class="q">動画に合っているのはどちら？</p><div class="judge">
         ${hasC(r) && r.c_url ? pick(r, 'claude', 'Claudeが正しい', 'ok', '') : ''}
         ${hasM(r) && r.m_url ? pick(r, 'muse', 'Museが正しい', 'ok2', '') : ''}
-      </div><p class="q2">どちらも違うとき</p><div class="judge">
+      </div>${[hasC(r) && r.c_url ? 'claude' : '', hasM(r) && r.m_url ? 'muse' : ''].filter(Boolean).length ? `<p class="q2">建物は合っているが、部屋（階・間取り）が違うとき</p><div class="judge bl"><input class="note" type="text" maxlength="200" placeholder="違う点（例：動画は最上階）※なくてもOK">
+        ${hasC(r) && r.c_url ? pick(r, 'claude_bldg', 'Claudeの建物は合っている', 'bldg', '') : ''}
+        ${hasM(r) && r.m_url ? pick(r, 'muse_bldg', 'Museの建物は合っている', 'bldg', '') : ''}
+      </div>` : ''}<p class="q2">どちらも違うとき</p><div class="judge">
         ${pick(r, 'none', 'もう一度探させる', 'ng', 'どちらも違う、で両方に調べ直してもらいますか？')}
         ${pick(r, 'hold', '保留（投稿者に聞く）', 'hold', '')}
       </div>${simBtn(r) ? `<div class="judge">${simBtn(r)}</div><p class="q2">「似た物件として載せる」は、上の2つと一緒に使えます（動画と、ClaudeとMuseが見つけた似た物件をサイトに載せます）</p>` : ''}${!(hasC(r) && hasM(r)) ? `<p class="mut">${hasC(r) ? 'Muse' : 'Claude'}はまだ調べていません。待ってから比べることもできます。</p>` : ''}` : ''}
@@ -180,7 +183,7 @@ details{background:#0d0d0d;border:1px solid var(--line);border-radius:10px;paddi
 .btns{display:flex;flex-wrap:wrap;gap:8px}.btn{flex:1 1 140px;text-align:center;min-height:44px;display:flex;align-items:center;justify-content:center;border-radius:10px;border:1px solid #444;color:#fff;text-decoration:none;font-weight:700;font-size:14px;padding:0 10px}.btn.main{background:var(--a);border-color:var(--a)}
 .judge{display:flex;gap:8px;margin-bottom:8px;flex-wrap:wrap}.judge .btn{min-height:52px;font-size:15px}.judge .ok{background:#D97757;border-color:#D97757}.judge .ok2{background:#6B5CE7;border-color:#6B5CE7}.judge .ng{flex:1 1 120px;border-color:#7a2a2a;color:#ff8a80}
 .two{display:grid;grid-template-columns:1fr;gap:8px;margin:8px 0}.ans{border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:#0d0d0d}.ans.picked{border-color:#7be08f}.ans h3{margin:0 0 4px;font-size:13px;color:var(--sub)}.ans .nm{margin:0 0 8px;font-weight:700;font-size:16px}.ans .btn{min-height:40px}.ans details{margin:8px 0 0}
-.mut{color:var(--mut);font-size:13px;margin:4px 0}.q2{margin:2px 0 6px;font-size:12px;color:var(--mut)}.judge .sim{flex:1 1 200px;background:#2a2412;border-color:#6a5a1a;color:#f2cf5b}.judge .hold{flex:1 1 120px;border-color:#6a5a1a;color:#f2cf5b}.holdbox{background:#2a2412;color:#f2cf5b;border-radius:10px;padding:8px 10px;font-size:13px;margin:6px 0}.holdbox a{color:#fff}.q{margin:6px 0;font-weight:700}.cur{margin-top:8px}
+.mut{color:var(--mut);font-size:13px;margin:4px 0}.q2{margin:2px 0 6px;font-size:12px;color:var(--mut)}.judge .sim{flex:1 1 200px;background:#2a2412;border-color:#6a5a1a;color:#f2cf5b}.bl input.note{flex:1 1 100%;min-height:44px;border-radius:10px;border:1px solid #444;background:#0d0d0d;color:#fff;padding:8px 10px;font:inherit;font-size:14px}.judge .bldg{flex:1 1 160px;border-color:#2f5f8a;color:#9cc9f2}.judge .hold{flex:1 1 120px;border-color:#6a5a1a;color:#f2cf5b}.holdbox{background:#2a2412;color:#f2cf5b;border-radius:10px;padding:8px 10px;font-size:13px;margin:6px 0}.holdbox a{color:#fff}.q{margin:6px 0;font-weight:700}.cur{margin-top:8px}
 @media(min-width:900px){.two{grid-template-columns:1fr 1fr}}
 .empty,.err{color:var(--sub);text-align:center;padding:40px 10px}.err{color:#ff8a80}
 .v{position:static}.v iframe{max-height:60vh}
@@ -230,7 +233,7 @@ const DK='yi_done';const dget=()=>{try{return JSON.parse(localStorage.getItem(DK
 (()=>{const d=dget(),n=Date.now();document.querySelectorAll('[data-row]').forEach(el=>{const t=d[el.dataset.row];if(t&&n-t<20*60e3){const a=el.closest('article');if(a)a.remove()}})})();
 (()=>{const toast=(m,ok)=>{let t=document.getElementById('toast');if(!t){t=document.createElement('div');t.id='toast';document.body.appendChild(t)}t.textContent=m;t.className=ok?'ok':'ng';t.style.opacity=1;clearTimeout(t._h);t._h=setTimeout(()=>t.style.opacity=0,2600)};
 document.addEventListener('click',async e=>{const b=e.target.closest('button.act');if(!b)return;e.preventDefault();if(b.dataset.confirm&&!confirm(b.dataset.confirm))return;
-const card=b.closest('article');const body={action:b.dataset.action,row:b.dataset.row,side:b.dataset.side};b.disabled=true;const old=b.textContent;b.textContent='送信中…';
+const card=b.closest('article');const body={action:b.dataset.action,row:b.dataset.row,side:b.dataset.side};const nt=b.closest('.bl')&&b.closest('.bl').querySelector('input.note');if(nt&&nt.value.trim())body.text=nt.value.trim();b.disabled=true;const old=b.textContent;b.textContent='送信中…';
 try{const r=await fetch('/api/act',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});const j=await r.json();
 if(j.ok&&b.dataset.keep){toast('「'+old+'」で記録しました',true);b.textContent='✓ '+old;return}
 if(j.ok){toast(j.message||'「'+old+'」で記録しました',true);dset(body.row);if(card){card.style.transition='opacity .4s, max-height .5s';card.style.overflow='hidden';card.style.maxHeight=card.offsetHeight+'px';requestAnimationFrame(()=>{card.style.opacity=0;card.style.maxHeight='0px'});setTimeout(()=>card.remove(),550)}}

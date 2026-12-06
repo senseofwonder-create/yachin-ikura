@@ -120,7 +120,7 @@ function pullActions_() {
   items.forEach(it => {
     try {
       const row = parseInt(it.row, 10);
-      if (it.action === 'pick') pick_(row, String(it.side || ''));
+      if (it.action === 'pick') pick_(row, String(it.side || ''), String(it.text || ''));
       else if (it.action === 'asked' || it.action === 'info') ownerAsk_(row, it.action, String(it.text || ''), it.on);
       done.push(it.id);
     } catch (err) { console.log('action ' + it.id + ': ' + err); }
@@ -311,7 +311,7 @@ function doGet(e) {
   // 合言葉がないアクセスは受け付けない（確認ページのサーバーだけが知っている）
   if (typeof YI_ACT_KEY !== 'undefined' && p.action && p.action !== 'add' && p.key !== YI_ACT_KEY) return resultPage_('合言葉がありません。確認ページから操作してください。', false);
   if (p.action === 'add') return addUrl_(String(p.url || ''));
-  if (p.action === 'pick') return pick_(parseInt(p.row, 10), String(p.side || ''));
+  if (p.action === 'pick') return pick_(parseInt(p.row, 10), String(p.side || ''), String(p.text || ''));
   if (p.action === 'asked' || p.action === 'info') return ownerAsk_(parseInt(p.row, 10), p.action, String(p.text || ''), p.on);
   const row = parseInt(p.row, 10);
   const action = p.action;
@@ -351,8 +351,8 @@ function doGet(e) {
 }
 
 /** 確認ページの「Claudeが正しい／Museが正しい／どちらも違う」 */
-function pick_(row, side) {
-  if (!row || row < 2 || ['claude', 'muse', 'none', 'hold', 'similar', 'unsimilar'].indexOf(side) < 0) {
+function pick_(row, side, note) {
+  if (!row || row < 2 || ['claude', 'muse', 'none', 'hold', 'similar', 'unsimilar', 'claude_bldg', 'muse_bldg'].indexOf(side) < 0) {
     return resultPage_('うまく受け取れませんでした。確認ページからもう一度押してください。', false);
   }
   const lock = LockService.getScriptLock();
@@ -381,6 +381,30 @@ function pick_(row, side) {
       const a = answerOf(w);
       if (a) set(slot[w], a.text);
     });
+    if (side === 'claude_bldg' || side === 'muse_bldg') {
+      // 建物は合っているが、部屋（階・間取り）が違う：建物として採用し、合う部屋はAIに探し直してもらう
+      const bw = side === 'claude_bldg' ? 'Claude' : 'Muse';
+      const bo = bw === 'Claude' ? 'Muse' : 'Claude';
+      const bname = String(get(bw + '：物件名') || '').replace(/（[^）]*）/g, '').trim();
+      const burl = String(get(bw + '：一番近い') || '').trim();
+      if (!bname || !burl) return resultPage_(`${bw}の答えに物件名かURLがありません。`, false);
+      const oa = answerOf(bo);
+      if (oa && bc(oa.url) !== bc(burl)) set(slot[bo], oa.text);
+      set(slot[bw], '');
+      // SUUMOの部屋ページ（jnc_…?bc=…）なら、同じ番号の建物ページ（jnc_…/）にすぐ切り替えられる
+      const bpage = (burl.match(/^https?:\/\/suumo\.jp\/chintai\/jnc_\d+\//) || [])[0] || (BUILDING_PAGE.test(burl) ? burl : '');
+      const prev = String(get('備考') || '');
+      ['建物名', '特定の確度', '特定の根拠', '家賃', '管理費', '敷金', '礼金', '間取り', '専有面積', '築年数', '最寄駅', '徒歩', '所在地', '出典1', '出典2', '出典の一致'].forEach(h => set(h, ''));
+      set('建物名', bname);
+      set('出典1', bpage);
+      set('どちらが正しい', bw + '（建物のみ）');
+      set('Ryu確認', true);
+      set('サイトに表示', true);
+      if (!get('確認日')) set('確認日', today);
+      set('ステータス', '採用済み');
+      set('備考', `【部屋を探す】Ryuさんが${bw}の答えを「建物は合っているが、部屋が違う」と判断（${today}）${note ? `。違う点：${String(note).slice(0, 200)}` : ''}。同じ建物で動画の部屋に合う募集中の部屋を探し、見つかれば出典1をその部屋のURLにして家賃などを埋め、出典の一致を「一致」にする。見つからなければ出典1は建物のページのままにする。前の答え：${bw}＝${bname}（${burl}）。${prev}`);
+      return resultPage_(bpage ? `${row}行目を「${bname}」の建物として採用しました。まず「建物のみ」でサイトに載り、合う部屋が見つかったら差し替わります。` : `${row}行目を「${bname}」の建物として採用しました。AIが建物のページか合う部屋を見つけたらサイトに載ります。`, true);
+    }
     if (side === 'similar') {
       // 似た物件として載せる：いまのClaude・Museの答えを「似た物件1・2」に写しておく（このあと調べ直しで答えが消えても残る）
       saveSimilar();

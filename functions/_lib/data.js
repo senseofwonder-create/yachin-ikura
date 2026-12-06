@@ -122,6 +122,9 @@ function normalize(r) {
     p.similarLink = p.candidates.length === 1 && !p.similarSearch ? p.candidates[0].url : (p.candidates.length ? '' : p.similarSearch);
     return p;
   }
+  // 同じ建物のほかの部屋（SUUMOの部屋ページ jnc_…?bc=… なら、同じ番号の建物ページが作れる）
+  const bm = String(p.sourceUrl).match(/^https?:\/\/suumo\.jp\/chintai\/jnc_\d+\//);
+  p.buildingUrl = !p.ended && bm ? bm[0] : '';
   // 特定できた物件にも、採用されなかった方の答えを「似た物件」として付ける（掲載している部屋と同じものは除く）
   p.candidates = mergeCandidates([r.similar1, r.similar2].map(splitCandidate)).filter(c => roomKey(c.url) !== roomKey(p.sourceUrl) && c.name !== cleanName(p.name));
   const cost = costBreakdown(p);
