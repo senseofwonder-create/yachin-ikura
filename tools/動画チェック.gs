@@ -393,7 +393,7 @@ function doGet(e) {
 
 /** 確認ページの「Claudeが正しい／Museが正しい／どちらも違う」 */
 function pick_(row, side, note) {
-  if (!row || row < 2 || ['claude', 'muse', 'none', 'hold', 'similar', 'unsimilar', 'claude_bldg', 'muse_bldg', 'simsel'].indexOf(side) < 0) {
+  if (!row || row < 2 || ['claude', 'muse', 'none', 'hold', 'similar', 'unsimilar', 'claude_bldg', 'muse_bldg', 'simsel', 'both'].indexOf(side) < 0) {
     return resultPage_('うまく受け取れませんでした。確認ページからもう一度押してください。', false);
   }
   const lock = LockService.getScriptLock();
@@ -406,6 +406,13 @@ function pick_(row, side, note) {
     const get = name => { const c = col(name); return c ? sheet.getRange(row, c).getValue() : ''; };
     const today = Utilities.formatDate(new Date(), 'Asia/Tokyo', 'yyyy/MM/dd');
     const bc = u => (String(u).match(/bc[=_](\d+)/) || [])[1] || String(u);
+    // どちらも正しい（同じ部屋）：確度の高い方の答え（同じならClaude）を採用し、もう一方は似た物件にしない
+    let both = false;
+    if (side === 'both') {
+      both = true;
+      const rank = { '高': 3, '中': 2, '低': 1 };
+      side = (rank[String(get('Muse：確度'))] || 0) > (rank[String(get('Claude：確度'))] || 0) ? 'muse' : 'claude';
+    }
 
     const c = `${get('Claude：物件名') || '特定できず'}${get('Claude：一番近い') ? '（' + get('Claude：一番近い') + '）' : ''}`;
     const m = `${get('Muse：物件名') || '特定できず'}${get('Muse：一番近い') ? '（' + get('Muse：一番近い') + '）' : ''}`;
@@ -495,7 +502,7 @@ function pick_(row, side, note) {
     // ・すでに「似た物件」として保存してある前の答え（投稿者に聞く前の、違っていた答えなど）は残す
     // ・採用した方の枠は、中身が今回の正解と同じときだけ空ける
     const slotUrl = w => (String(get(slot[w]) || '').split('｜')[2] || '').trim();
-    if (oa && !get(slot[other]) && (!wa || bc(oa.url) !== bc(wa.url))) set(slot[other], oa.text);
+    if (!both && oa && !get(slot[other]) && (!wa || bc(oa.url) !== bc(wa.url))) set(slot[other], oa.text);
     if (wa && slotUrl(who) && bc(slotUrl(who)) === bc(wa.url)) set(slot[who], '');
     if (oa && wa && slotUrl(other) && bc(slotUrl(other)) === bc(wa.url)) set(slot[other], '');
     const name = get(who + '：物件名');
@@ -517,7 +524,7 @@ function pick_(row, side, note) {
     set('建物名', name);
     set('出典1', url);
     set('ステータス', '採用済み');
-    set('備考', `【詳細待ち】Ryuさんが${who}の答えを採用（${today}）。採用されたURLから家賃などを埋める。${get('備考') || ''}`);
+    set('備考', `【詳細待ち】Ryuさんが${both ? 'ClaudeとMuseの両方を正解（同じ部屋）とし、' + who + 'のURL' : who + 'の答え'}を採用（${today}）。採用されたURLから家賃などを埋める。${get('備考') || ''}`);
     return resultPage_(`${row}行目は「${who}が正しい」にしました。家賃などを埋めたら、自動でサイトに表示されます。`, true);
   } finally {
     lock.releaseLock();
