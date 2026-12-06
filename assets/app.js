@@ -250,7 +250,7 @@
     if (state.layout === 'grid') {
       body.innerHTML = `<div class="grid">${list.map(p => `
         <button type="button" class="tile" data-watch="${esc(p.id)}" aria-label="${esc(p.name)}の動画を見る">
-          <span class="tile-media" data-preview="${esc(p.videoId)}"></span>
+          <span class="tile-media"><span class="tile-ph">${esc(p.name)}</span><img src="${coverSrc(p)}" alt="" loading="lazy" decoding="async" onerror="this.remove()"></span>
           
           <svg class="play" width="16" height="16" viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M7 4v16l13-8z"/></svg>
           ${liked.has(p.id) ? `<svg class="liked" width="16" height="16" viewBox="0 0 24 24" fill="#E8453C" aria-hidden="true">${HEART}</svg>` : ''}
@@ -261,13 +261,16 @@
       body.innerHTML = `<div class="rows">${list.map(p => `
         <div class="row">
           <button type="button" class="row-main" data-watch="${esc(p.id)}">
-            <span class="row-thumb">${esc(p.plan)}<small>▶ 動画</small></span>
+            <span class="row-thumb">${esc(p.plan)}<small>▶ 動画</small><img src="${coverSrc(p)}" alt="" loading="lazy" decoding="async" onerror="this.remove()"></span>
             <span class="row-text"><b>${esc(p.name.replace(/（建物のみ）/, ''))}</b><strong>${p.similar ? '似た物件' : p.tier === 'building' ? (p.bldgRange ? `${man(p.bldgRange.min).replace('万円', '')}〜${man(p.bldgRange.max)}` : '建物のみ') : man(p.rent)}</strong><span>${esc(stationText(p))}</span><small><span class="tier ${p.similar ? 'sim' : p.tier === 'building' ? 'bldg' : 'room'}">${p.similar ? '似ている物件' : p.tier === 'building' ? '掲載終了の可能性' : '同じ部屋の掲載'}</span>${p.checkedAt ? ` ${esc(p.checkedAt)}時点` : ''}</small></span>
           </button>
           <button type="button" class="icon-btn like${liked.has(p.id) ? ' on' : ''}" aria-label="いいね" aria-pressed="${liked.has(p.id)}" data-like="${esc(p.id)}"><svg width="20" height="20" viewBox="0 0 24 24" stroke-width="1.8" aria-hidden="true">${HEART}</svg></button>
         </div>`).join('')}</div>`;
     }
   }
+
+  // 一覧の表紙画像（TikTok公式の埋め込み用の窓口から、サーバーで1回だけ取って7日間とっておく）
+  function coverSrc(p) { return `/api/cover?id=${encodeURIComponent(p.videoId)}`; }
 
   // 一覧の小さなプレビュー：画面に入ったマスだけ、音なしで動画を流す（画面から外れたら消して軽くする）
   const PREVIEW_Q = 'autoplay=1&muted=1&loop=1&controls=0&progress_bar=0&play_button=0&volume_control=0&fullscreen_button=0&timestamp=0&music_info=0&description=0&rel=0&native_context_menu=0&closed_caption=0';
