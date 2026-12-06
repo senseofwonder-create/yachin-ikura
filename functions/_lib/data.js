@@ -81,7 +81,8 @@ function mergeCandidates(list) {
     const same = out.find(o => roomKey(o.url) === roomKey(c.url) || (o.name && o.name === c.name));
     if (same) same.notes.push(...c.notes); else out.push({ ...c, notes: [...c.notes] });
   });
-  out.forEach(c => { c.who = [...new Set(c.notes.map(n => n.who).filter(Boolean))].join('と'); c.notes = c.notes.filter(n => n.note); });
+  // どのAIが挙げたかはサイトには出さない（公開データにも含めない）
+  out.forEach(c => { c.notes = c.notes.filter(n => n.note).map(n => ({ note: n.note })); });
   return out;
 }
 

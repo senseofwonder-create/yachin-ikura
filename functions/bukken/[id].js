@@ -104,12 +104,11 @@ export async function onRequestGet({ params, request }) {
 
 const host = u => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch (_) { return ''; } };
 const site = u => ({ 'suumo.jp': 'SUUMO', 'homes.co.jp': "LIFULL HOME'S", 'athome.co.jp': 'at home', 'chintai.net': 'CHINTAI' }[host(u)] || host(u));
-// 似た物件のカード：どのAIが挙げたか、何が似ているか（調査メモ）を一緒に見せる
+// 似た物件のカード：何が似ているかを一緒に見せる
 const candidateCards = list => list.map(c => `
       <div class="sim-item">
         <p class="sim-name">${esc(c.name)}${c.building ? '<small>（建物の募集中の部屋）</small>' : ''}</p>
-        ${c.who ? `<p class="sim-who">${esc(c.who)}が見つけた物件</p>` : ''}
-        ${c.notes.map(n => `<p class="sim-note">${n.who ? `<b>${esc(n.who)}の調査メモ：</b>` : ''}${esc(n.note)}</p>`).join('')}
+        ${c.notes.map(n => `<p class="sim-note">${esc(n.note)}</p>`).join('')}
         <a href="${esc(c.url)}" target="_blank" rel="noopener nofollow">${esc(site(c.url))}でこの物件を見る</a>
       </div>`).join('');
 
@@ -135,5 +134,5 @@ function similarPage(p, items, request) {
   </section>
   <p class="note disclaimer">※似た物件は当サイトが独自に選んだものです。投稿者・TikTokとは関係ありません。募集状況は変わることがあります。</p>`;
   const names = p.candidates.map(c => c.name).join('、');
-  return page(`${p.name}｜TikTok部屋ツアーと似た物件｜家賃いくら？`, body, request, { description: `TikTokの部屋ツアー動画と、よく似た物件（${names}）を、何が似ているかの調査メモ付きで紹介します。`, jsonLd: [bc.ld] });
+  return page(`${p.name}｜TikTok部屋ツアーと似た物件｜家賃いくら？`, body, request, { description: `TikTokの部屋ツアー動画と、よく似た物件（${names}）を、何が似ているかと一緒に紹介します。`, jsonLd: [bc.ld] });
 }
