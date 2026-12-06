@@ -190,7 +190,7 @@ button { font-family: inherit; color: inherit; }
 .b-info { margin-top: -6px; }
 
 /* 物件ページなどにも下のメニュー：最後の部分がメニューに隠れないように */
-.page { padding-bottom: calc(var(--tab) + env(safe-area-inset-bottom)); }
+.page { padding-bottom: var(--tab); }
 .tabbar [aria-current="page"] { color: #fff; }
 
 /* 下のメニューを少し小さく */
