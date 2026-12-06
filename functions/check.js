@@ -3,6 +3,15 @@ import { parseCsv, esc, isBuildingPage } from './_lib/data.js';
 
 // Ryuさん専用の確認ページ：動画と調べた情報を並べて、一目で見比べられるようにする。
 // 本公開したあとも、合言葉で入った人（yi_preview クッキー）にしか見せない。
+// 保存しておいたTikTokのコメント（1行1件。「【投稿者】」で始まる行は投稿者本人の返信）
+const commentsBlock = (r, esc) => {
+  const lines = String(r.comments || '').split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+  if (!lines.length) return '';
+  const head = /^（.*保存.*）$/.test(lines[0]) ? lines.shift() : '';
+  const own = lines.filter(l => l.startsWith('【投稿者】')).length;
+  return `<details class="cmt"><summary>コメント（${lines.length}件${own ? `・投稿者の返信${own}件` : ''}）${head ? `<small>${esc(head)}</small>` : ''}</summary><ul>${lines.map(l => `<li class="${l.startsWith('【投稿者】') ? 'own' : ''}">${esc(l)}</li>`).join('')}</ul></details>`;
+};
+
 export async function onRequestGet({ request, env }) {
   const cookie = request.headers.get('Cookie') || '';
   if (!/(?:^|;\s*)yi_preview=1/.test(cookie)) return new Response('Not found', { status: 404 });
@@ -105,6 +114,7 @@ export async function onRequestGet({ request, env }) {
     <div class="i">
       <div class="top">${isSim(r) ? '<span class="b warn">似た物件として掲載中</span>' : ''}<span class="row">${esc(r.row)}行目${postedAt(r) ? '・投稿 ' + ymd(postedAt(r)) : ''}</span>${cmpBadge(r.compare)}${stateBadge(r.listing_state)}${isBuildingPage(r.source_url) ? '<span class="b warn">建物のみ・部屋は募集終了の可能性</span>' : ''}${r.adopted ? `<span class="b ok">判定：${esc(r.adopted)}</span>` : (/^true$/i.test(r.ryu_checked) ? '<span class="b ok">確認済み</span>' : '')}</div>
       ${doubt(r) ? '<p class="warnbox">見直しで「違う可能性」が見つかりました。写真を見比べて、違っていれば下の「やっぱり違う」を押してください。</p>' : ''}
+      ${commentsBlock(r, esc)}
       <div class="two">${side(r, 'Claude')}${side(r, 'Muse')}</div>
       ${held(r) ? `<p class="holdbox">保留中：どちらも違うと判定済み。投稿者に聞いて、情報をもらったら「<a href="/ask">投稿者に聞く</a>」に書き込むと、AIがその情報で調べ直します。</p><div class="judge">${pick(r, 'none', '保留をやめて、今すぐ調べ直してもらう', 'ng', '保留をやめて、ClaudeとMuseに調べ直してもらいますか？')}${simBtn(r)}</div>` : ''}
       ${app && !checked(r) && !held(r) && (hasC(r) || hasM(r)) ? `<p class="q">動画に合っているのはどちら？</p><div class="judge">
@@ -183,7 +193,7 @@ details{background:#0d0d0d;border:1px solid var(--line);border-radius:10px;paddi
 .warnbox{background:#45181a;color:#ffb4ae;border-radius:10px;padding:8px 10px;font-size:13px;margin:6px 0}
 #lb{position:fixed;inset:0;background:rgba(0,0,0,.92);z-index:50;display:none;align-items:center;justify-content:center;flex-direction:column}#lb.on{display:flex}#lb img{max-width:100vw;max-height:82vh;object-fit:contain}#lb p{color:#ccc;font-size:13px;margin:8px}
 @media(min-width:760px){.fc{max-height:none}.c{grid-template-columns:340px 1fr}.v{position:relative;top:0}.v iframe{max-height:none;position:sticky;top:16px}.pics img{height:190px}}
-</style></head><body>
+.cmt{margin:6px 0 8px}.cmt summary small{margin-left:6px;color:#888;font-size:11px}.cmt ul{list-style:none;margin:6px 0 0;padding:0;display:grid;gap:4px;max-height:320px;overflow:auto}.cmt li{font-size:13px;color:#ddd;background:#111;border-radius:8px;padding:6px 8px;word-break:break-word}.cmt li.own{background:#2a2412;color:#f2cf5b;font-weight:700}</style></head><body>
 <header><h1>確認ページ <span>（Ryuさん専用）</span></h1>
 <nav>${tab('todo', 'まだ判定していない')}${tab('hold', '保留中')}${tab('done', '判定済み')}${tab('all', 'すべて')}<a href="/add" style="border-color:#E8453C;color:#ff8a80">＋ 動画を追加</a><a href="/ask">投稿者に聞く</a></nav>${anaNav}<details class="flt"><summary>絞り込み：<b>${esc([poster || '全員', mon ? '直近' + mon + 'ヶ月' : '全期間', conf ? '確度 ' + conf : '全確度', order === 'new' ? '行の順' : '両方終わった・確度の高い順'].join('・'))}</b>（タップで変更）</summary>${posterNav}${periodNav}${confNav}</details></header>
 <main>${error ? `<p class="err">${esc(error)}</p>` : (cards ? cards + pager : '<p class="empty">ここに表示する物件はありません。</p>')}</main>

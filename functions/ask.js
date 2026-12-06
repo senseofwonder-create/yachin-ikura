@@ -3,6 +3,15 @@ import { parseCsv, esc } from './_lib/data.js';
 
 // Ryuさん専用：AIが建物の名前すら出せなかった動画をまとめる「投稿者に聞く」ページ。
 // ここから投稿者にコメントして、返ってきた物件情報を書き込むと、ClaudeとMuseが調べ直す。
+// 保存しておいたTikTokのコメント（1行1件。「【投稿者】」で始まる行は投稿者本人の返信）
+const commentsBlock = (r, esc) => {
+  const lines = String(r.comments || '').split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+  if (!lines.length) return '';
+  const head = /^（.*保存.*）$/.test(lines[0]) ? lines.shift() : '';
+  const own = lines.filter(l => l.startsWith('【投稿者】')).length;
+  return `<details class="cmt"><summary>コメント（${lines.length}件${own ? `・投稿者の返信${own}件` : ''}）${head ? `<small>${esc(head)}</small>` : ''}</summary><ul>${lines.map(l => `<li class="${l.startsWith('【投稿者】') ? 'own' : ''}">${esc(l)}</li>`).join('')}</ul></details>`;
+};
+
 export async function onRequestGet({ request }) {
   const cookie = request.headers.get('Cookie') || '';
   if (!/(?:^|;\s*)yi_preview=1/.test(cookie)) return new Response('Not found', { status: 404 });
@@ -42,6 +51,7 @@ export async function onRequestGet({ request }) {
       <p class="meta">${esc(r.row)}行目・${esc(posterOf(r))}${postedAt(r) ? '・投稿 ' + postedAt(r) : ''}${r.asked ? ` <span class="b">${esc(r.asked)}</span>` : ''}</p>
       ${held(r) ? `<p class="held"><b>保留中：</b>AIの答え（Claude＝${esc(r.c_name || '特定できず')}、Muse＝${esc(r.m_name || '特定できず')}）はどちらも違うと判定済み</p>` : ''}
       ${clue(r) ? `<p class="clue"><b>AIが分かったこと：</b>${esc(clue(r))}…</p>` : ''}
+      ${commentsBlock(r, esc)}
       ${r.owner_info ? `<p class="got"><b>投稿者からの情報：</b>${esc(r.owner_info)}</p>` : ''}
       <div class="btns">
         <a class="btn main" href="${esc(r.tiktok_url)}" target="_blank" rel="noopener">TikTokでコメントする</a>
@@ -73,7 +83,7 @@ main{padding:12px;display:grid;gap:12px;max-width:900px;margin:0 auto}
 .btns{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px}.btn{flex:1 1 140px;min-height:42px;display:flex;align-items:center;justify-content:center;border-radius:10px;border:1px solid #444;background:none;color:#fff;font:inherit;font-weight:700;font-size:13px;text-decoration:none;cursor:pointer;padding:0 8px}.btn.main{background:var(--a);border-color:var(--a)}.btn.ok{background:#2f6b3d;border-color:#2f6b3d}
 .info{display:grid;gap:6px}.info textarea{width:100%;box-sizing:border-box;background:#0d0d0d;color:#fff;border:1px solid #444;border-radius:8px;padding:8px;font:inherit;font-size:14px}
 .empty,.err{color:var(--sub);text-align:center;padding:40px 10px}.err{color:#ff8a80}
-.held{background:#2a2412;color:#f2cf5b;border-radius:8px;padding:6px 8px;font-size:13px;margin:6px 0}</style></head><body>
+.held{background:#2a2412;color:#f2cf5b;border-radius:8px;padding:6px 8px;font-size:13px;margin:6px 0}.cmt{margin:6px 0 8px}.cmt summary small{margin-left:6px;color:#888;font-size:11px}.cmt ul{list-style:none;margin:6px 0 0;padding:0;display:grid;gap:4px;max-height:320px;overflow:auto}.cmt li{font-size:13px;color:#ddd;background:#111;border-radius:8px;padding:6px 8px;word-break:break-word}.cmt li.own{background:#2a2412;color:#f2cf5b;font-weight:700}</style></head><body>
 <header><h1>投稿者に聞く <span style="color:var(--a)">（Ryuさん専用）</span></h1>
 <p>ClaudeもMuseも建物の名前を出せなかった動画です。TikTokで投稿者にコメントして、もらった情報を下の欄に書くと、AIが調べ直します。</p>
 <nav>${tabLink('todo', 'まだ聞いていない')}${tabLink('asked', 'コメント済み')}${tabLink('got', '情報をもらった')}<a href="/check">確認ページへ</a></nav></header>
