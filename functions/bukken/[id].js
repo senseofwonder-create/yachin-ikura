@@ -1,5 +1,6 @@
 import { loadProperties, costBreakdown, esc, fmtMan, fmtYen, stationText } from '../_lib/data.js';
 import { page, crumbs, ekiPath } from '../_lib/page.js';
+import { site, candidateCards } from '../_lib/similar.js';
 
 // 物件ごとのページ（検索から来る人向け）
 export async function onRequestGet({ params, request }) {
@@ -32,7 +33,7 @@ export async function onRequestGet({ params, request }) {
   </section>
 
   <section class="b-card">
-    <div class="b-chiprow"><span><span class="tier ${p.tier === 'building' ? 'bldg' : 'room'}">${p.tier === 'building' ? '同じ建物の掲載' : '同じ部屋の掲載'}</span></span><span>${esc((p.tier === 'building' && p.bldgCheckedAt) || p.checkedAt)}時点</span></div>
+    <div class="b-chiprow"><span><span class="tier ${p.tier === 'building' ? 'bldg' : 'room'}">${p.tier === 'building' ? '掲載終了の可能性' : '同じ部屋の掲載'}</span></span><span>${esc((p.tier === 'building' && p.bldgCheckedAt) || p.checkedAt)}時点</span></div>
     ${p.tier === 'building' ? `<p class="note">動画と同じ建物の掲載です。動画のお部屋そのものは、募集が終わっている場合があります。${p.bldgRange ? '下は、同じ建物で今募集中の部屋の家賃です。' : p.rent != null ? '家賃は募集していたときの目安です。' : ''}</p>` : ''}
     ${p.tier === 'building' && p.bldgRange ? `<p class="b-rangelabel">この建物の家賃（募集中${p.bldgRange.count}室）</p>
     <div class="b-rent"><strong>${p.bldgRange.min === p.bldgRange.max ? fmtMan(p.bldgRange.min) : `${fmtMan(p.bldgRange.min).replace('万円', '')}〜${fmtMan(p.bldgRange.max)}`}</strong></div>
@@ -41,6 +42,7 @@ export async function onRequestGet({ params, request }) {
     : p.tier === 'building' && p.bldgNote ? `<p class="b-bnote">${esc(p.bldgNote)}</p>` : ''}
     ${p.tier === 'building' && p.bldgRange ? '' : p.rent != null ? `<div class="b-rent"><strong>${fmtMan(p.rent)}</strong><span>管理費 ${p.fee != null ? fmtYen(p.fee) : '—'}</span></div>
     <p class="b-cost">初期費用の目安 <strong>約${fmtMan(cost?.total)}</strong></p>` : '<div class="b-rent"><strong style="font-size:20px">家賃は建物のページで確認</strong></div>'}
+    ${p.tier === 'building' ? `<a class="b-bldg b-sim" href="/niteru/${encodeURIComponent(p.id)}">似た物件を見る</a>` : ''}
     ${p.ended && p.bldgPage ? `<a class="b-bldg" href="${esc(p.bldgPage)}" target="_blank" rel="noopener nofollow">この建物の募集中の部屋を見る</a>`
       : p.buildingUrl ? `<a class="b-bldg b-other" href="${esc(p.buildingUrl)}" target="_blank" rel="noopener nofollow">この建物の他の部屋を見る（SUUMO）</a>` : ''}
     <div class="b-actions">
@@ -107,16 +109,6 @@ export async function onRequestGet({ params, request }) {
 
   return page(`${p.name}の家賃・初期費用｜家賃いくら？`, body, request, { description: desc, jsonLd: [bc.ld] });
 }
-
-const host = u => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch (_) { return ''; } };
-const site = u => ({ 'suumo.jp': 'SUUMO', 'homes.co.jp': "LIFULL HOME'S", 'athome.co.jp': 'at home', 'chintai.net': 'CHINTAI' }[host(u)] || host(u));
-// 似た物件のカード：何が似ているかを一緒に見せる
-const candidateCards = list => list.map(c => `
-      <div class="sim-item">
-        <p class="sim-name">${esc(c.name)}${c.building ? '<small>（建物の募集中の部屋）</small>' : ''}</p>
-        ${c.notes.map(n => `<p class="sim-note">${esc(n.note)}</p>`).join('')}
-        <a href="${esc(c.url)}" target="_blank" rel="noopener nofollow">${esc(site(c.url))}でこの物件を見る</a>
-      </div>`).join('');
 
 // 部屋は特定できなかった動画：似ている物件と、同じ条件の検索へ案内する
 function similarPage(p, items, request) {

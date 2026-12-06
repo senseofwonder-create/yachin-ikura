@@ -160,6 +160,7 @@ function normalize(r) {
   // 建物のみの物件の「募集中の部屋を見る」：本当の建物ページ（ライブラリー・HOME'S）ならそこ、それ以外は建物名の検索
   p.bldgPage = p.ended ? (/suumo\.jp\/library\/|homes\.co\.jp\/archive\//.test(p.sourceUrl) ? p.sourceUrl : p.buildingUrl || p.sourceUrl) : '';
   // 特定できた物件にも、採用されなかった方の答えを「似た物件」として付ける（掲載している部屋と同じものは除く）
+  p.similarSearch = /^https:\/\//.test(String(r.similar_search || '').trim()) ? String(r.similar_search).trim() : '';
   p.candidates = mergeCandidates([r.similar1, r.similar2].map(splitCandidate)).filter(c => roomKey(c.url) !== roomKey(p.sourceUrl) && c.name !== cleanName(p.name));
   const cost = costBreakdown(p);
   p.initialCost = cost ? cost.total : null;

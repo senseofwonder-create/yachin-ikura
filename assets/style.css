@@ -211,3 +211,7 @@ button { font-family: inherit; color: inherit; }
 .rent-card[data-href] { cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .rent-card[data-href]:active { background: var(--soft); }
 .rent-card .go { flex: none; font-size: 28px; line-height: 1; color: #b4b2a9; padding: 0 2px 0 4px; }
+
+.b-lead { margin: -14px 0 0; font-size: 13px; color: var(--sub); line-height: 1.7; }
+.b-sim { background: var(--bldg-bg) !important; color: var(--bldg-tx) !important; }
+.b-main section h2 small { font-size: 11px; color: var(--muted); font-weight: 400; margin-left: 6px; }
