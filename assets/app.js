@@ -61,7 +61,7 @@
     feed.innerHTML = state.items.map(p => `
       <article class="card${subLink(p) ? ' has-link' : ''}${p.tier === 'building' && (p.bldgRange || p.bldgNote) ? ' tall' : ''}" data-id="${esc(p.id)}">
         <div class="card-head"><span>TikTokの投稿 · ${esc(p.creator)}</span><a href="${esc(p.tiktokUrl)}" target="_blank" rel="noopener">元の投稿を見る</a></div>
-        <div class="player-box" data-video="${esc(p.videoId)}"><span class="ph">読み込み中…</span></div>
+        <div class="player-box" data-video="${esc(p.videoId)}"><img class="cover" src="${coverSrc(p)}" alt="" decoding="async" onerror="this.remove()"></div>
         <section class="rent-card t-${TIER[p.tier || 'room'][1]}" role="link" tabindex="0" aria-label="${esc(p.name)}の物件ページを開く" data-href="/bukken/${encodeURIComponent(p.id)}">
           <div class="rent-main">
             <div class="rent-meta"><span class="tier ${TIER[p.tier || 'room'][1]}">${TIER[p.tier || 'room'][0]}</span>${when(p) ? `<span>${esc(when(p))}時点</span>` : ''}</div>
@@ -112,7 +112,7 @@
     for (const [card, pl] of players) {
       if (Math.abs(cards.indexOf(card) - i) > 1) {
         clearTimeout(pl.timer); clearTimeout(pl.loadTimer);
-        card.querySelector('.player-box').innerHTML = '<span class="ph">読み込み中…</span>';
+        pl.iframe.remove();
         players.delete(card);
       }
     }
@@ -129,12 +129,18 @@
     iframe.src = playerSrc(box.dataset.video);
     iframe.title = 'TikTokの動画';
     iframe.allow = 'autoplay; fullscreen';
-    box.replaceChildren(iframe);
-    const pl = { iframe, ready: false, wantPlay: false, state: null, timer: 0, reloaded: false, loadTimer: 0 };
-    // 8秒たっても準備ができない（真っ黒のまま）なら、1回だけ読み込み直す
-    pl.loadTimer = setTimeout(() => {
-      if (!pl.ready && players.get(card) === pl) iframe.src = playerSrc(box.dataset.video, true);
-    }, 8000);
+    iframe.className = 'pf';            // 再生の準備ができるまでは見せない（下の表紙が見えている）
+    box.querySelectorAll('iframe').forEach(f => f.remove());
+    box.appendChild(iframe);
+    const pl = { iframe, ready: false, wantPlay: false, state: null, timer: 0, reloaded: false, loadTimer: 0, tries: 0 };
+    // TikTok側が「Please wait…」のまま止まることがある。準備の合図が来なければ、間隔をあけて読み込み直す（最大3回）
+    const retry = () => {
+      if (pl.ready || players.get(card) !== pl || pl.tries >= 3) return;
+      pl.tries++;
+      iframe.src = playerSrc(box.dataset.video, true);
+      pl.loadTimer = setTimeout(retry, 4000 + pl.tries * 2000);
+    };
+    pl.loadTimer = setTimeout(retry, 3500);
     players.set(card, pl);
   }
 
@@ -190,11 +196,13 @@
       if (d.type === 'onPlayerReady') {
         pl.ready = true;
         clearTimeout(pl.loadTimer);
+        setTimeout(() => pl.iframe.classList.add('show'), 700);   // 遅くても少し後には見せる
         command(card, pl.wantPlay ? 'play' : 'pause');
         if (card === currentCard) preloadNext(card);
       }
       if (d.type === 'onStateChange') {
         pl.state = d.value;
+        if (d.value === 1) pl.iframe.classList.add('show');
         if (d.value === 1 && !pl.wantPlay) send(pl, 'pause');   // 裏で勝手に流れたら止める
       }
       if (d.type === 'onPlayerError' && d.value && d.value.errorCode === 1001) {
@@ -249,8 +257,8 @@
     }
     if (state.layout === 'grid') {
       body.innerHTML = `<div class="grid">${list.map(p => `
-        <button type="button" class="tile" data-watch="${esc(p.id)}" aria-label="${esc(p.name)}の動画を見る">
-          <span class="tile-media"><span class="tile-ph">${esc(p.name)}</span><img src="${coverSrc(p)}" alt="" loading="lazy" decoding="async" onerror="this.remove()"></span>
+        <button type="button" class="tile" data-watch="${esc(p.id)}" data-video="${esc(p.videoId)}" aria-label="${esc(p.name)}の動画を見る">
+          <span class="tile-media"><span class="tile-ph">${esc(p.name)}</span><img src="${coverSrc(p)}" alt="" loading="lazy" decoding="async" draggable="false" onerror="this.remove()"></span>
           
           <svg class="play" width="16" height="16" viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M7 4v16l13-8z"/></svg>
           ${liked.has(p.id) ? `<svg class="liked" width="16" height="16" viewBox="0 0 24 24" fill="#E8453C" aria-hidden="true">${HEART}</svg>` : ''}
@@ -308,6 +316,61 @@
   }
   function clearPreviews() { clearTimeout(previewTimer); pio?.disconnect(); visiblePreviews.clear(); document.querySelectorAll('[data-preview]').forEach(b => b.replaceChildren()); }
 
+  // 一覧の表紙に触れているマスだけ、音なしでプレビューを流す
+  //  ・スマホ：長押し（0.35秒）で流れ始める。指を離しても、別のマスに触れるかスクロールするまで流れ続ける
+  //  ・パソコン：マウスを乗せると流れる
+  //  ・タップ（短く押す）は今まで通り、その動画を開く
+  let pv = null, pvTimer = 0, pvSuppressClick = false;
+  function stopPreview() {
+    clearTimeout(pvTimer);
+    if (pv) { pv.iframe.remove(); pv.tile.classList.remove('previewing'); pv = null; }
+  }
+  function startPreview(tile) {
+    if (pv && pv.tile === tile) return;
+    stopPreview();
+    const media = tile.querySelector('.tile-media');
+    const id = tile.dataset.video;
+    if (!media || !id) return;
+    const iframe = document.createElement('iframe');
+    iframe.src = `https://www.tiktok.com/player/v1/${encodeURIComponent(id)}?${PREVIEW_Q}`;
+    iframe.title = 'TikTokの動画のプレビュー';
+    iframe.allow = 'autoplay';
+    iframe.tabIndex = -1;
+    iframe.className = 'pf';
+    media.appendChild(iframe);
+    tile.classList.add('previewing');
+    pv = { tile, iframe };
+  }
+  window.addEventListener('message', e => {
+    if (!pv || e.source !== pv.iframe.contentWindow) return;
+    let d = e.data;
+    if (typeof d === 'string') { try { d = JSON.parse(d); } catch (_) { return; } }
+    if (!d) return;
+    const post = type => pv.iframe.contentWindow?.postMessage({ 'x-tiktok-player': true, type, value: null }, '*');
+    if (d.type === 'onPlayerReady') { post('mute'); post('play'); setTimeout(() => pv && pv.iframe.classList.add('show'), 700); }
+    if (d.type === 'onStateChange' && d.value === 1) pv.iframe.classList.add('show');
+  });
+  document.addEventListener('pointerdown', e => {
+    const tile = e.target.closest('.grid .tile');
+    clearTimeout(pvTimer);
+    if (!tile) return;
+    if (e.pointerType === 'mouse') return;
+    pvTimer = setTimeout(() => { pvSuppressClick = true; startPreview(tile); }, 350);
+  });
+  ['pointerup', 'pointercancel'].forEach(ev => document.addEventListener(ev, () => clearTimeout(pvTimer)));
+  document.addEventListener('pointerover', e => {
+    if (e.pointerType !== 'mouse') return;
+    const tile = e.target.closest('.grid .tile');
+    if (tile) startPreview(tile); else if (pv && !e.target.closest('.grid')) stopPreview();
+  });
+  // 長押しのあとの「タップ」で動画を開かないようにする
+  document.addEventListener('click', e => {
+    if (pvSuppressClick && e.target.closest('.grid .tile')) { e.preventDefault(); e.stopImmediatePropagation(); }
+    pvSuppressClick = false;
+  }, true);
+  document.addEventListener('contextmenu', e => { if (e.target.closest('.grid .tile')) e.preventDefault(); });
+  document.addEventListener('scroll', () => { if (pv && !pv.tile.matches(':hover')) stopPreview(); }, { capture: true, passive: true });
+
   // ---- 画面の切り替え ----
   function setView(view) {
     state.view = view;
@@ -323,7 +386,7 @@
       players.clear();
       renderList();
     } else {
-      clearPreviews();
+      clearPreviews(); stopPreview();
       if (currentCard) { ensurePlayer(currentCard); command(currentCard, 'play'); preloadNext(currentCard); }
     }
   }

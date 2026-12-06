@@ -54,8 +54,14 @@ export async function onRequestGet({ params, request }) {
   <section class="b-video">
     <div class="b-videohead"><span>TikTokの投稿 · ${esc(p.creator)}</span><a href="${esc(p.tiktokUrl)}" target="_blank" rel="noopener">元の投稿を見る</a></div>
     <div class="player-box" id="playerBox">
-      <iframe src="https://www.tiktok.com/player/v1/${esc(p.videoId)}?autoplay=1&amp;muted=1&amp;loop=1&amp;rel=0&amp;description=0&amp;music_info=0" title="TikTokの動画：${esc(p.name)}" allow="fullscreen; autoplay"></iframe>
+      <img class="cover" src="/api/cover?id=${esc(p.videoId)}" alt="" decoding="async" onerror="this.remove()">
+      <iframe class="pf" src="https://www.tiktok.com/player/v1/${esc(p.videoId)}?autoplay=1&amp;muted=1&amp;loop=1&amp;rel=0&amp;description=0&amp;music_info=0" title="TikTokの動画：${esc(p.name)}" allow="fullscreen; autoplay"></iframe>
     </div>
+    <script>(function(){var b=document.getElementById('playerBox');if(!b)return;var f=b.querySelector('iframe'),ok=false,n=0;
+function show(){f.classList.add('show');}
+window.addEventListener('message',function(e){if(e.source!==f.contentWindow)return;var d=e.data;if(typeof d==='string'){try{d=JSON.parse(d)}catch(_){return}}if(!d)return;
+if(d.type==='onPlayerReady'){ok=true;setTimeout(show,700);}if(d.type==='onStateChange'&&d.value===1)show();});
+(function retry(){setTimeout(function(){if(ok||n>=3)return;n++;f.src=f.src.replace(/&_=\d+/,'')+'&_='+Date.now();retry();},3500+n*2000);})();})();</script>
   </section>
 
 
@@ -127,8 +133,14 @@ function similarPage(p, items, request) {
   <section class="b-video">
     <div class="b-videohead"><span>TikTokの投稿 · ${esc(p.creator)}</span><a href="${esc(p.tiktokUrl)}" target="_blank" rel="noopener">元の投稿を見る</a></div>
     <div class="player-box" id="playerBox">
-      <iframe src="https://www.tiktok.com/player/v1/${esc(p.videoId)}?autoplay=1&amp;muted=1&amp;loop=1&amp;rel=0&amp;description=0&amp;music_info=0" title="TikTokの動画" allow="fullscreen; autoplay; encrypted-media; picture-in-picture" loading="eager"></iframe>
+      <img class="cover" src="/api/cover?id=${esc(p.videoId)}" alt="" decoding="async" onerror="this.remove()">
+      <iframe class="pf" src="https://www.tiktok.com/player/v1/${esc(p.videoId)}?autoplay=1&amp;muted=1&amp;loop=1&amp;rel=0&amp;description=0&amp;music_info=0" title="TikTokの動画" allow="fullscreen; autoplay; encrypted-media; picture-in-picture" loading="eager"></iframe>
     </div>
+    <script>(function(){var b=document.getElementById('playerBox');if(!b)return;var f=b.querySelector('iframe'),ok=false,n=0;
+function show(){f.classList.add('show');}
+window.addEventListener('message',function(e){if(e.source!==f.contentWindow)return;var d=e.data;if(typeof d==='string'){try{d=JSON.parse(d)}catch(_){return}}if(!d)return;
+if(d.type==='onPlayerReady'){ok=true;setTimeout(show,700);}if(d.type==='onStateChange'&&d.value===1)show();});
+(function retry(){setTimeout(function(){if(ok||n>=3)return;n++;f.src=f.src.replace(/&_=\d+/,'')+'&_='+Date.now();retry();},3500+n*2000);})();})();</script>
   </section>
   <p class="note disclaimer">※似た物件は当サイトが独自に選んだものです。投稿者・TikTokとは関係ありません。募集状況は変わることがあります。</p>`;
   const names = p.candidates.map(c => c.name).join('、');
