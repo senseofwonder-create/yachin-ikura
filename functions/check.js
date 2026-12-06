@@ -40,8 +40,11 @@ export async function onRequestGet({ request, env }) {
   // 「あとで」に回した動画（判定前のものだけ。判定や保留をしたら自然に外れる）
   const laterMap = await readLater(env);
   const lkey = r => (r.video_id ? String(r.video_id) : 'row' + r.row);
-  const later = r => !!laterMap[lkey(r)] && !checked(r) && !held(r);
-  const todo = r => !checked(r) && !held(r) && !later(r);
+  // 「似た物件として載せる」を押した、判定前の動画は「似た物件で掲載中」タブにまとめる
+  const simOn = r => /^true$/i.test(r.similar || '');
+  const simTab = r => simOn(r) && !checked(r) && !held(r);
+  const later = r => !!laterMap[lkey(r)] && !checked(r) && !held(r) && !simOn(r);
+  const todo = r => !checked(r) && !held(r) && !later(r) && !simTab(r);
   // 投稿者で絞り込む（?p=@名前）。動画が増えても見やすいように1ページ20件ずつ
   const posterOf = r => (String(r.tiktok_url || '').match(/tiktok\.com\/(@[^/?#\s]+)/) || [])[1] || '（不明）';
   const poster = url.searchParams.get('p') || '';
@@ -53,9 +56,9 @@ export async function onRequestGet({ request, env }) {
   const ymd = d => d ? new Intl.DateTimeFormat('ja-JP', { timeZone: 'Asia/Tokyo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(d) : '';
   const PER = 20;
   const page = Math.max(1, parseInt(url.searchParams.get('page') || '1', 10) || 1);
-  const inTab = r => show === 'all' || (show === 'done' ? checked(r) : show === 'hold' ? held(r) : show === 'later' ? later(r) : todo(r));
+  const inTab = r => show === 'all' || (show === 'done' ? checked(r) : show === 'hold' ? held(r) : show === 'later' ? later(r) : show === 'sim' ? simTab(r) : todo(r));
   const byPoster = rows.filter(r => (!poster || posterOf(r) === poster) && inPeriod(r));
-  const counts = { todo: byPoster.filter(todo).length, later: byPoster.filter(later).length, done: byPoster.filter(checked).length, hold: byPoster.filter(held).length, all: byPoster.length };
+  const counts = { todo: byPoster.filter(todo).length, later: byPoster.filter(later).length, sim: byPoster.filter(simTab).length, done: byPoster.filter(checked).length, hold: byPoster.filter(held).length, all: byPoster.length };
   // 確度：ClaudeとMuseのうち高いほう。?c=高/中/低/特定できず で絞り込み、?o=new で新しい順（ふだんは確度の高い順）
   const RANK = { '高': 3, '中': 2, '低': 1, '特定できず': 0 };
   const best = r => Math.max(RANK[r.c_conf] ?? -1, RANK[r.m_conf] ?? -1);
@@ -140,6 +143,7 @@ export async function onRequestGet({ request, env }) {
       <a class="tt" href="${esc(r.tiktok_url || 'https://www.tiktok.com/@/video/' + r.video_id)}" target="_blank" rel="noopener">TikTokで開く</a>${frames[r.video_id] ? `<div class="fr"><p>動画の場面（${frames[r.video_id]}枚・タップで拡大）</p><div class="pics st">${Array.from({ length: frames[r.video_id] }, (_, i) => `<img loading="lazy" alt="" src="/frames/${esc(r.video_id)}/${i + 1}.jpg">`).join('')}</div></div>` : ''}</div>` : '<p class="ph">動画IDなし</p>'}</div>
     <div class="i">
       <div class="top">${isSim(r) ? '<span class="b warn">似た物件として掲載中</span>' : ''}<span class="row">${esc(r.row)}行目${postedAt(r) ? '・投稿 ' + ymd(postedAt(r)) : ''}</span>${cmpBadge(r.compare)}${stateBadge(r.listing_state)}${isBuildingPage(r.source_url) ? '<span class="b warn">建物のみ・部屋は募集終了の可能性</span>' : ''}${r.adopted ? `<span class="b ok">判定：${esc(r.adopted)}</span>` : (/^true$/i.test(r.ryu_checked) ? '<span class="b ok">確認済み</span>' : '')}${later(r) ? '<span class="b later">あとで</span>' : ''}${todo(r) ? laterBtn(r, '1', 'あとでやる') : ''}</div>
+      ${simTab(r) ? '<p class="laterbox">似た物件としてサイトに載せています。正しい部屋が分かったら、下で判定すると正式な情報に載せ替わります。</p>' : ''}
       ${later(r) ? `<p class="laterbox">「あとで」に回しています。ここからそのまま判定もできます。</p><div class="judge">${laterBtn(r, '0', '「まだ判定していない」に戻す')}</div>` : ''}
       ${doubt(r) ? '<p class="warnbox">見直しで「違う可能性」が見つかりました。写真を見比べて、違っていれば下の「やっぱり違う」を押してください。</p>' : ''}
       ${commentsBlock(r, esc)}
@@ -155,7 +159,7 @@ export async function onRequestGet({ request, env }) {
       </div>` : ''}<p class="q2">どちらも違うとき</p><div class="judge">
         ${pick(r, 'none', 'もう一度探させる', 'ng', 'どちらも違う、で両方に調べ直してもらいますか？')}
         ${pick(r, 'hold', '保留（投稿者に聞く）', 'hold', '')}
-      </div>${simBtn(r) ? `<div class="judge">${simBtn(r)}</div><p class="q2">「似た物件として載せる」は、上の2つと一緒に使えます（動画と、ClaudeとMuseが見つけた似た物件をサイトに載せます）</p>` : ''}${!(hasC(r) && hasM(r)) ? `<p class="mut">${hasC(r) ? 'Muse' : 'Claude'}はまだ調べていません。待ってから比べることもできます。</p>` : ''}` : ''}
+      </div>${simBtn(r) ? `<div class="judge">${simBtn(r)}</div><p class="q2">「似た物件として載せる」を押すと、動画とClaudeとMuseが見つけた似た物件をサイトに載せて、このカードは「似た物件で掲載中」に移ります。そこからでも判定や保留ができます。</p>` : ''}${!(hasC(r) && hasM(r)) ? `<p class="mut">${hasC(r) ? 'Muse' : 'Claude'}はまだ調べていません。待ってから比べることもできます。</p>` : ''}` : ''}
       ${app && !held(r) && (checked(r) || doubt(r)) && (r.adopted || /^true$/i.test(r.ryu_checked)) ? `<div class="judge">${pick(r, 'none', 'やっぱり違う（サイトから外して調べ直す）', 'ng', 'サイトから外して、ClaudeとMuseに調べ直してもらいますか？')}</div>` : ''}
       ${r.name ? `<details class="cur"><summary>サイトに出す情報（${esc(r.name)}）</summary>
         <p class="rent">${yen(r.rent)}<small>管理費 ${yen(r.fee)}</small></p>
@@ -227,8 +231,8 @@ details{background:#0d0d0d;border:1px solid var(--line);border-radius:10px;paddi
 @media(min-width:760px){.fc{max-height:none}.c{grid-template-columns:340px 1fr}.v{position:relative;top:0}.v iframe{max-height:none;position:sticky;top:16px}.pics img{height:190px}}
 .cmt{margin:6px 0 8px}.cmt summary small{margin-left:6px;color:#888;font-size:11px}.cmt ul{list-style:none;margin:6px 0 0;padding:0;display:grid;gap:4px;max-height:320px;overflow:auto}.cmt li{font-size:13px;color:#ddd;background:#111;border-radius:8px;padding:6px 8px;word-break:break-word}.cmt li.own{background:#2a2412;color:#f2cf5b;font-weight:700}.simsel{margin:4px 0 8px;border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:#0d0d0d}.simsel summary{font-size:13px;font-weight:700;color:#f2cf5b}.simsel .ss{display:flex;gap:8px;align-items:flex-start;padding:8px 0;font-size:14px;border-bottom:1px solid #1f1f1f}.simsel .ss input{width:22px;height:22px;flex:none;margin:0}.simsel .ss a{color:#9cc2ff;font-size:12px}.facts{margin:0 0 8px;padding:8px 10px;border-radius:10px;background:#16202b;display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline}.facts b{font-size:15px;color:#fff}.facts span{font-size:14px;color:#9cc9f2;font-weight:700}.facts small{width:100%;font-size:12px;color:#aaa}.judge .both{flex:1 1 100%;background:#1f5f33;border-color:#2e8a4b;color:#fff}.top .lt{flex:none;width:auto;min-height:32px;margin-left:auto;padding:0 14px;font-size:13px;border-radius:16px;border-color:#5a6b80;color:#c8d6e8}.btns .lt{border-color:#5a6b80;color:#c8d6e8}.lt.back{border-color:#2f5f8a;color:#9cc9f2}.b.later{background:#1d2a38;color:#9cc9f2}.laterbox{background:#16202b;color:#9cc9f2;border-radius:10px;padding:8px 10px;font-size:13px;margin:6px 0}</style></head><body>
 <header><h1>確認ページ <span>（Ryuさん専用）</span></h1>
-<nav>${tab('todo', 'まだ判定していない')}${tab('later', 'あとで')}${tab('hold', '保留中')}${tab('done', '判定済み')}${tab('all', 'すべて')}<a href="/add" style="border-color:#E8453C;color:#ff8a80">＋ 動画を追加</a><a href="/ask">投稿者に聞く</a></nav>${anaNav}<details class="flt"><summary>絞り込み：<b>${esc([poster || '全員', mon ? '直近' + mon + 'ヶ月' : '全期間', conf ? '確度 ' + conf : '全確度', order === 'new' ? '行の順' : '両方終わった・確度の高い順'].join('・'))}</b>（タップで変更）</summary>${posterNav}${periodNav}${confNav}</details></header>
-<main>${error ? `<p class="err">${esc(error)}</p>` : (cards ? cards + pager : '<p class="empty">ここに表示する物件はありません。</p>')}</main>
+<nav>${tab('todo', 'まだ判定していない')}${tab('later', 'あとで')}${tab('sim', '似た物件で掲載中')}${tab('hold', '保留中')}${tab('done', '判定済み')}${tab('all', 'すべて')}<a href="/add" style="border-color:#E8453C;color:#ff8a80">＋ 動画を追加</a><a href="/ask">投稿者に聞く</a></nav>${anaNav}<details class="flt"><summary>絞り込み：<b>${esc([poster || '全員', mon ? '直近' + mon + 'ヶ月' : '全期間', conf ? '確度 ' + conf : '全確度', order === 'new' ? '行の順' : '両方終わった・確度の高い順'].join('・'))}</b>（タップで変更）</summary>${posterNav}${periodNav}${confNav}</details></header>
+<main data-show="${esc(show)}">${error ? `<p class="err">${esc(error)}</p>` : (cards ? cards + pager : '<p class="empty">ここに表示する物件はありません。</p>')}</main>
 <div id="lb"><img alt=""><p>写真をタップで閉じる／左右にスワイプで次の写真</p></div>
 <script>{
 const lb=document.getElementById('lb'),lbi=lb.querySelector('img');let cur=[],idx=0;
@@ -261,6 +265,9 @@ document.querySelectorAll('.pics.st').forEach(box=>box.querySelectorAll('img').f
 }</script>
 <script>
 const DK='yi_done';const dget=()=>{try{return JSON.parse(localStorage.getItem(DK)||'{}')}catch(_){return{}}};const dset=(row)=>{try{const d=dget(),n=Date.now();for(const k in d)if(n-d[k]>20*60e3)delete d[k];d[row]=n;localStorage.setItem(DK,JSON.stringify(d))}catch(_){}};
+const SK='yi_simmove';const sget=()=>{try{return JSON.parse(localStorage.getItem(SK)||'{}')}catch(_){return{}}};const sset=(row,tab)=>{try{const d=sget(),n=Date.now();for(const k in d)if(n-d[k].t>20*60e3)delete d[k];d[row]={t:n,hide:tab};localStorage.setItem(SK,JSON.stringify(d))}catch(_){}};
+const SHOW=(document.querySelector('main')||{}).dataset?.show||'todo';
+(()=>{const d=sget(),n=Date.now();document.querySelectorAll('article').forEach(a=>{const el=a.querySelector('[data-row]');if(!el)return;const x=d[el.dataset.row];if(x&&n-x.t<20*60e3&&x.hide.split(',').includes(SHOW))a.remove()})})();
 (()=>{const d=dget(),n=Date.now();document.querySelectorAll('[data-row]').forEach(el=>{const t=d[el.dataset.row];if(t&&n-t<20*60e3){const a=el.closest('article');if(a)a.remove()}})})();
 (()=>{const toast=(m,ok)=>{let t=document.getElementById('toast');if(!t){t=document.createElement('div');t.id='toast';document.body.appendChild(t)}t.textContent=m;t.className=ok?'ok':'ng';t.style.opacity=1;clearTimeout(t._h);t._h=setTimeout(()=>t.style.opacity=0,2600)};
 const fade=card=>{if(!card)return;card.style.transition='opacity .4s, max-height .5s';card.style.overflow='hidden';card.style.maxHeight=card.offsetHeight+'px';requestAnimationFrame(()=>{card.style.opacity=0;card.style.maxHeight='0px'});setTimeout(()=>card.remove(),550)};
@@ -270,6 +277,8 @@ if(j.ok){toast(j.message,true);fade(b.closest('article'))}else{toast(j.message||
 document.addEventListener('click',async e=>{const b=e.target.closest('button.act');if(!b)return;e.preventDefault();if(b.dataset.confirm&&!confirm(b.dataset.confirm))return;
 const card=b.closest('article');const body={action:b.dataset.action,row:b.dataset.row,side:b.dataset.side};const nt=b.closest('.bl')&&b.closest('.bl').querySelector('input.note');if(nt&&nt.value.trim())body.text=nt.value.trim();if(b.dataset.side==='simsel'){const v=[...b.closest('.simsel').querySelectorAll('input[type=checkbox]:checked')].map(i=>i.value);body.text=v.length?v.join(','):'none';}b.disabled=true;const old=b.textContent;b.textContent='送信中…';
 try{const r=await fetch('/api/act',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});const j=await r.json();
+const mv=j.ok&&((b.dataset.side==='similar'&&(SHOW==='todo'||SHOW==='later'))||(b.dataset.side==='unsimilar'&&SHOW==='sim'));
+if(mv){toast(b.dataset.side==='similar'?'似た物件として載せました（「似た物件で掲載中」に移ります）':'似た物件の掲載をやめました（「まだ判定していない」に戻ります）',true);sset(body.row,b.dataset.side==='similar'?'todo,later':'sim');fade(card);return}
 if(j.ok&&b.dataset.keep){toast('「'+old+'」で記録しました',true);b.textContent='✓ '+old;return}
 if(j.ok){toast(j.message||'「'+old+'」で記録しました',true);dset(body.row);if(card){card.style.transition='opacity .4s, max-height .5s';card.style.overflow='hidden';card.style.maxHeight=card.offsetHeight+'px';requestAnimationFrame(()=>{card.style.opacity=0;card.style.maxHeight='0px'});setTimeout(()=>card.remove(),550)}}
 else if(j.needAuth){location.href='/api/act?'+new URLSearchParams(Object.entries(body).filter(([,v])=>v))}
