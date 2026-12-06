@@ -244,3 +244,9 @@ button { font-family: inherit; color: inherit; }
 .near-info { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px 10px; }
 .near-info b { font-size: 17px; font-weight: 900; } .near-info span { font-size: 11px; color: var(--sub); }
 .near-info small { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* 物件ページ：初期費用の目安 → 概算までスクロール */
+html { scroll-behavior: smooth; }
+#cost { scroll-margin-top: calc(var(--top) + 12px); }
+a.b-cost { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; text-decoration: none; color: var(--sub); }
+.b-cost-go { margin-left: auto; font-size: 12px; font-weight: 700; color: var(--link); }

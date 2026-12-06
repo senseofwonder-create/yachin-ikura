@@ -1,7 +1,7 @@
 import { esc, fmtMan, stationText } from './data.js';
 
 const host = u => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch (_) { return ''; } };
-export const site = u => ({ 'suumo.jp': 'SUUMO', 'homes.co.jp': "LIFULL HOME'S", 'athome.co.jp': 'at home', 'chintai.net': 'CHINTAI' }[host(u)] || host(u));
+export const site = u => ({ 'suumo.jp': 'SUUMO', 'homes.co.jp': "LIFULL HOME'S", 'athome.co.jp': 'at home', 'chintai.net': 'CHINTAI', 'realestate.yahoo.co.jp': 'Yahoo!不動産', 'house.goo.ne.jp': 'goo住宅・不動産', 'eheya.net': 'いい部屋ネット', 'apamanshop.com': 'アパマンショップ', 'able.co.jp': 'エイブル', 'minimini.jp': 'ミニミニ' }[host(u)] || host(u) || '掲載サイト');
 
 // 似た物件のカード：何が似ているかを一緒に見せる
 export const candidateCards = list => list.map(c => `
