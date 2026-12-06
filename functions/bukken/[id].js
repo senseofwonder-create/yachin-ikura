@@ -1,11 +1,12 @@
 import { loadProperties, costBreakdown, esc, fmtMan, fmtYen, stationText } from '../_lib/data.js';
+import { page, crumbs, ekiPath } from '../_lib/page.js';
 
 // 物件ごとのページ（検索から来る人向け）
 export async function onRequestGet({ params, request }) {
   let items;
-  try { items = await loadProperties(); } catch (e) { return page('読み込みエラー', `<p class="empty">${esc(e.message)}</p>`, request, 500); }
+  try { items = await loadProperties(); } catch (e) { return page('読み込みエラー', `<p class="empty">${esc(e.message)}</p>`, request, { status: 500 }); }
   const p = items.find(x => x.id === params.id);
-  if (!p) return page('ページが見つかりません', '<p class="empty">この物件は掲載を終了したか、URLが間違っています。<br><a href="/">トップへ戻る</a></p>', request, 404);
+  if (!p) return page('ページが見つかりません', '<p class="empty">この物件は掲載を終了したか、URLが間違っています。<br><a href="/">トップへ戻る</a>・<a href="/eki/">駅から探す</a></p>', request, { status: 404 });
 
   if (p.similar) return similarPage(p, items, request);
   const cost = costBreakdown(p);
@@ -19,8 +20,10 @@ export async function onRequestGet({ params, request }) {
   ];
   const desc = p.rent == null ? `${p.name}（${p.plan}${p.station ? `・${p.station}駅` : ''}）。TikTokの部屋ツアー動画と、同じ建物で募集中の部屋へのリンクを紹介します。` : `${p.name}の家賃は${fmtMan(p.rent)}（${p.plan}${p.station ? `・${p.station}駅` : ''}）。初期費用の目安は約${fmtMan(cost?.total)}。TikTokの部屋ツアー動画と一緒に紹介します。`;
 
+  const origin = new URL(request.url).origin;
+  const bc = crumbs([{ name: 'ホーム', path: '/' }, ...(p.station ? [{ name: `${p.station}駅`, path: ekiPath(p.station) }] : []), { name: p.name }], origin);
   const body = `
-  <nav class="crumbs" aria-label="パンくずリスト"><a href="/">ホーム</a><span>›</span>${p.station ? `<span>${esc(p.station)}駅</span><span>›</span>` : ''}<span>${esc(p.name)}</span></nav>
+  ${bc.html}
   <h1 class="b-title">${esc(p.name)}の家賃・初期費用</h1>
   <p class="b-sub">${esc([stationText(p), p.plan, p.area != null ? `${p.area}㎡` : ''].filter(Boolean).join(' · '))}</p>
 
@@ -58,7 +61,7 @@ export async function onRequestGet({ params, request }) {
 
   ${p.memo ? `<section><h2>ひとことメモ</h2><p class="memo">${esc(p.memo)}</p></section>` : ''}
 
-  ${related.length ? `<section><h2>${esc(p.station)}駅のほかの物件</h2><div class="rel-grid">${related.map(x => `
+  ${related.length ? `<section><h2>${esc(p.station)}駅のほかの物件</h2><p class="note" style="margin:-4px 0 10px"><a href="${esc(ekiPath(p.station))}">${esc(p.station)}駅の家賃まとめを見る</a></p><div class="rel-grid">${related.map(x => `
     <a class="tile" href="/bukken/${esc(x.id)}"><span class="t-plan">${esc(x.plan)}</span><span class="t-rent">${fmtMan(x.rent)}</span><span class="t-st">${esc(x.name)}</span></a>`).join('')}</div></section>` : ''}
 
   <p class="note disclaimer">※家賃などは当サイトが独自に確認した情報です（${esc(p.checkedAt)}時点）。投稿者・TikTokとは関係ありません。募集状況は変わることがあります。</p>
@@ -96,7 +99,7 @@ export async function onRequestGet({ params, request }) {
     })();
   </script>`;
 
-  return page(`${p.name}の家賃・初期費用｜家賃いくら？`, body, request, 200, desc);
+  return page(`${p.name}の家賃・初期費用｜家賃いくら？`, body, request, { description: desc, jsonLd: [bc.ld] });
 }
 
 const host = u => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch (_) { return ''; } };
@@ -112,8 +115,9 @@ const candidateCards = list => list.map(c => `
 
 // 部屋は特定できなかった動画：似ている物件と、同じ条件の検索へ案内する
 function similarPage(p, items, request) {
+  const bc = crumbs([{ name: 'ホーム', path: '/' }, { name: '似た物件' }], new URL(request.url).origin);
   const body = `
-  <nav class="crumbs" aria-label="パンくずリスト"><a href="/">ホーム</a><span>›</span><span>似た物件</span></nav>
+  ${bc.html}
   <h1 class="b-title">${esc(p.name)}</h1>
   <section class="b-card">
     <div class="b-chiprow"><span><span class="chip sim">部屋は未特定</span></span></div>
@@ -131,26 +135,5 @@ function similarPage(p, items, request) {
   </section>
   <p class="note disclaimer">※似た物件は当サイトが独自に選んだものです。投稿者・TikTokとは関係ありません。募集状況は変わることがあります。</p>`;
   const names = p.candidates.map(c => c.name).join('、');
-  return page(`${p.name}｜TikTok部屋ツアーと似た物件｜家賃いくら？`, body, request, 200, `TikTokの部屋ツアー動画と、よく似た物件（${names}）を、何が似ているかの調査メモ付きで紹介します。`);
-}
-
-function page(title, body, request, status = 200, description = '') {
-  const url = new URL(request.url);
-  const html = `<!doctype html>
-<html lang="ja"><head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${esc(title)}</title>
-${description ? `<meta name="description" content="${esc(description)}">
-<meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(description)}">
-<meta property="og:type" content="article"><meta property="og:url" content="${esc(url.origin + url.pathname)}">` : ''}
-<link rel="canonical" href="${esc(url.origin + url.pathname)}">
-<link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<link rel="preconnect" href="https://www.tiktok.com">
-<link rel="stylesheet" href="/assets/style.css">
-</head><body class="page">
-<header class="top"><a class="logo" href="/">家賃いくら<span>？</span></a><span class="tag">家賃がわかる部屋ツアー</span></header>
-<main class="b-main">${body}</main>
-<footer class="foot"><a href="/">ホーム</a><a href="/about.html">このサイトについて</a><a href="/about.html#contact">お問い合わせ</a><small>© 家賃いくら？</small></footer>
-</body></html>`;
-  return new Response(html, { status, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'public, max-age=120' } });
+  return page(`${p.name}｜TikTok部屋ツアーと似た物件｜家賃いくら？`, body, request, { description: `TikTokの部屋ツアー動画と、よく似た物件（${names}）を、何が似ているかの調査メモ付きで紹介します。`, jsonLd: [bc.ld] });
 }

@@ -15,7 +15,11 @@ TikTokの部屋ツアー動画に、当サイトが調べた家賃を添えて�
 - `index.html` `assets/`：動画フィード・一覧・いいね
 - `functions/bukken/[id].js`：物件ごとのページ（検索用）
 - `functions/api/properties.js`：物件データ（JSON）
-- `functions/sitemap.xml.js`：サイトマップ
+- `functions/eki/index.js`：駅の一覧（駅から探す）
+- `functions/eki/[name].js`：駅ごとの家賃まとめ（物件が1件だけの駅は検索に載せない）
+- `functions/_lib/page.js`：物件ページ・駅ページ共通の外枠、パンくずリスト（構造化データ付き）
+- `functions/sitemap.xml.js`：サイトマップ（物件・2件以上ある駅）
+- `functions/robots.txt.js`：robots.txt（本公開まではすべて検索に載せない）
 - `functions/_middleware.js`：準備中モード
 - `soon.html`：準備中ページ
 - `about.html`：このサイトについて・プライバシーポリシー・お問い合わせ
