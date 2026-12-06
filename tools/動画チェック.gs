@@ -352,7 +352,7 @@ function doGet(e) {
 
 /** 確認ページの「Claudeが正しい／Museが正しい／どちらも違う」 */
 function pick_(row, side, note) {
-  if (!row || row < 2 || ['claude', 'muse', 'none', 'hold', 'similar', 'unsimilar', 'claude_bldg', 'muse_bldg'].indexOf(side) < 0) {
+  if (!row || row < 2 || ['claude', 'muse', 'none', 'hold', 'similar', 'unsimilar', 'claude_bldg', 'muse_bldg', 'simsel'].indexOf(side) < 0) {
     return resultPage_('うまく受け取れませんでした。確認ページからもう一度押してください。', false);
   }
   const lock = LockService.getScriptLock();
@@ -376,8 +376,9 @@ function pick_(row, side, note) {
       if (!/^https?:\/\//.test(u)) return null;
       return { url: u, text: [w, String(get(w + '：物件名') || '似た物件').trim(), u, String(get(w + '：確度') || '').trim(), String(get(w + '：根拠') || '').replace(/｜/g, '／').trim().slice(0, 1500)].join('｜') };
     };
-    const saveSimilar = (except) => ['Claude', 'Muse'].forEach(w => {
+    const saveSimilar = (except, onlyEmpty) => ['Claude', 'Muse'].forEach(w => {
       if (w === except) return;
+      if (onlyEmpty && get(slot[w])) return;
       const a = answerOf(w);
       if (a) set(slot[w], a.text);
     });
@@ -404,6 +405,14 @@ function pick_(row, side, note) {
       set('ステータス', '採用済み');
       set('備考', `【部屋を探す】Ryuさんが${bw}の答えを「建物は合っているが、部屋が違う」と判断（${today}）${note ? `。違う点：${String(note).slice(0, 200)}` : ''}。同じ建物で動画の部屋に合う募集中の部屋を探し、見つかれば出典1をその部屋のURLにして家賃などを埋め、出典の一致を「一致」にする。見つからなければ出典1は建物のページのままにする。前の答え：${bw}＝${bname}（${burl}）。${prev}`);
       return resultPage_(bpage ? `${row}行目を「${bname}」の建物として採用しました。まず「建物のみ」でサイトに載り、合う部屋が見つかったら差し替わります。` : `${row}行目を「${bname}」の建物として採用しました。AIが建物のページか合う部屋を見つけたらサイトに載ります。`, true);
+    }
+    if (side === 'simsel') {
+      // 似た物件として載せる候補を選ぶ（note＝「Claude,Muse」「Claude」「Muse」「none」）
+      saveSimilar(null, true);
+      const chosen = String(note || '').split(',').map(s => s.trim()).filter(s => s === 'Claude' || s === 'Muse');
+      set('似た物件の表示', chosen.length ? chosen.join(',') : 'なし');
+      if (!chosen.length) set('似た物件として掲載', false);
+      return resultPage_(chosen.length ? `${row}行目の似た物件：${chosen.join('と')}の答えを載せます。` : `${row}行目の似た物件は載せません。`, true);
     }
     if (side === 'similar') {
       // 似た物件として載せる：いまのClaude・Museの答えを「似た物件1・2」に写しておく（このあと調べ直しで答えが消えても残る）

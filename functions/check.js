@@ -107,6 +107,26 @@ export async function onRequestGet({ request, env }) {
   const simBtn = r => isSim(r)
     ? `<button type="button" class="btn sim act" data-keep="1" data-action="pick" data-row="${esc(r.row)}" data-side="unsimilar">「似た物件」の掲載をやめる</button>`
     : (r.c_url || r.m_url || r.similar1 || r.similar2) ? `<button type="button" class="btn sim act" data-keep="1" data-action="pick" data-row="${esc(r.row)}" data-side="similar">似た物件としてサイトに載せる</button>` : '';
+  // 似た物件として載せる候補（Claude・Museの答え）。保存済みの「似た物件1・2」があればそれ、なければ今の答え
+  const slotInfo = (r, who) => {
+    if (String(r.adopted || '').startsWith(who)) return null;   // 正解として採用した方は「似た物件」ではない
+    const parts = String((who === 'Claude' ? r.similar1 : r.similar2) || '').split('｜').map(x => x.trim());
+    if (parts[0] === 'Claude' || parts[0] === 'Muse') parts.shift();
+    if (/^https?:\/\//.test(parts[1] || '')) return { name: parts[0] || '似た物件', url: parts[1] };
+    const url = who === 'Claude' ? r.c_url : r.m_url;
+    return /^https?:\/\//.test(url || '') ? { name: (who === 'Claude' ? r.c_name : r.m_name) || '似た物件', url } : null;
+  };
+  const simSelect = r => {
+    const list = ['Claude', 'Muse'].map(w => [w, slotInfo(r, w)]).filter(([, x]) => x);
+    if (!list.length) return '';
+    const show = String(r.similar_show || '').trim();
+    const on = w => show === '' || (show !== 'なし' && show.split(',').includes(w));
+    const label = show === '' ? '全部' : show === 'なし' ? '載せない' : show.split(',').join('と');
+    return `<details class="simsel"><summary>似た物件として載せる候補（${list.length}件・いまは${esc(label)}）</summary>
+      ${list.map(([w, x]) => `<label class="ss"><input type="checkbox" value="${w}"${on(w) ? ' checked' : ''}><span><b>${w}</b>：${esc(x.name)} <a href="${esc(x.url)}" target="_blank" rel="noopener">開く</a></span></label>`).join('')}
+      <div class="judge"><button type="button" class="btn act" data-keep="1" data-action="pick" data-row="${esc(r.row)}" data-side="simsel">この選び方で保存</button></div>
+      <p class="q2">チェックした物件だけが、サイトの「似た物件」に出ます。${!r.name ? '部屋が見つかっていない動画は、「似た物件としてサイトに載せる」も押すとサイトに出ます。' : ''}</p></details>`;
+  };
   const cards = list.map(r => `
   <article class="c">
     <div class="v">${r.video_id ? `<div class="vw"><button type="button" class="fc" data-id="${esc(r.video_id)}"><img class="cv" loading="lazy" alt="" src="/api/cover?id=${esc(r.video_id)}&amp;u=${encodeURIComponent(posterOf(r))}" onerror="this.remove()"><span class="ov"><span class="pl">▶</span><small>タップで再生</small></span></button>
@@ -116,6 +136,7 @@ export async function onRequestGet({ request, env }) {
       ${doubt(r) ? '<p class="warnbox">見直しで「違う可能性」が見つかりました。写真を見比べて、違っていれば下の「やっぱり違う」を押してください。</p>' : ''}
       ${commentsBlock(r, esc)}
       <div class="two">${side(r, 'Claude')}${side(r, 'Muse')}</div>
+      ${simSelect(r)}
       ${held(r) ? `<p class="holdbox">保留中：どちらも違うと判定済み。投稿者に聞いて、情報をもらったら「<a href="/ask">投稿者に聞く</a>」に書き込むと、AIがその情報で調べ直します。</p><div class="judge">${pick(r, 'none', '保留をやめて、今すぐ調べ直してもらう', 'ng', '保留をやめて、ClaudeとMuseに調べ直してもらいますか？')}${simBtn(r)}</div>` : ''}
       ${app && !checked(r) && !held(r) && (hasC(r) || hasM(r)) ? `<p class="q">動画に合っているのはどちら？</p><div class="judge">
         ${hasC(r) && r.c_url ? pick(r, 'claude', 'Claudeが正しい', 'ok', '') : ''}
@@ -196,7 +217,7 @@ details{background:#0d0d0d;border:1px solid var(--line);border-radius:10px;paddi
 .warnbox{background:#45181a;color:#ffb4ae;border-radius:10px;padding:8px 10px;font-size:13px;margin:6px 0}
 #lb{position:fixed;inset:0;background:rgba(0,0,0,.92);z-index:50;display:none;align-items:center;justify-content:center;flex-direction:column}#lb.on{display:flex}#lb img{max-width:100vw;max-height:82vh;object-fit:contain}#lb p{color:#ccc;font-size:13px;margin:8px}
 @media(min-width:760px){.fc{max-height:none}.c{grid-template-columns:340px 1fr}.v{position:relative;top:0}.v iframe{max-height:none;position:sticky;top:16px}.pics img{height:190px}}
-.cmt{margin:6px 0 8px}.cmt summary small{margin-left:6px;color:#888;font-size:11px}.cmt ul{list-style:none;margin:6px 0 0;padding:0;display:grid;gap:4px;max-height:320px;overflow:auto}.cmt li{font-size:13px;color:#ddd;background:#111;border-radius:8px;padding:6px 8px;word-break:break-word}.cmt li.own{background:#2a2412;color:#f2cf5b;font-weight:700}</style></head><body>
+.cmt{margin:6px 0 8px}.cmt summary small{margin-left:6px;color:#888;font-size:11px}.cmt ul{list-style:none;margin:6px 0 0;padding:0;display:grid;gap:4px;max-height:320px;overflow:auto}.cmt li{font-size:13px;color:#ddd;background:#111;border-radius:8px;padding:6px 8px;word-break:break-word}.cmt li.own{background:#2a2412;color:#f2cf5b;font-weight:700}.simsel{margin:4px 0 8px;border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:#0d0d0d}.simsel summary{font-size:13px;font-weight:700;color:#f2cf5b}.simsel .ss{display:flex;gap:8px;align-items:flex-start;padding:8px 0;font-size:14px;border-bottom:1px solid #1f1f1f}.simsel .ss input{width:22px;height:22px;flex:none;margin:0}.simsel .ss a{color:#9cc2ff;font-size:12px}</style></head><body>
 <header><h1>確認ページ <span>（Ryuさん専用）</span></h1>
 <nav>${tab('todo', 'まだ判定していない')}${tab('hold', '保留中')}${tab('done', '判定済み')}${tab('all', 'すべて')}<a href="/add" style="border-color:#E8453C;color:#ff8a80">＋ 動画を追加</a><a href="/ask">投稿者に聞く</a></nav>${anaNav}<details class="flt"><summary>絞り込み：<b>${esc([poster || '全員', mon ? '直近' + mon + 'ヶ月' : '全期間', conf ? '確度 ' + conf : '全確度', order === 'new' ? '行の順' : '両方終わった・確度の高い順'].join('・'))}</b>（タップで変更）</summary>${posterNav}${periodNav}${confNav}</details></header>
 <main>${error ? `<p class="err">${esc(error)}</p>` : (cards ? cards + pager : '<p class="empty">ここに表示する物件はありません。</p>')}</main>
@@ -233,7 +254,7 @@ const DK='yi_done';const dget=()=>{try{return JSON.parse(localStorage.getItem(DK
 (()=>{const d=dget(),n=Date.now();document.querySelectorAll('[data-row]').forEach(el=>{const t=d[el.dataset.row];if(t&&n-t<20*60e3){const a=el.closest('article');if(a)a.remove()}})})();
 (()=>{const toast=(m,ok)=>{let t=document.getElementById('toast');if(!t){t=document.createElement('div');t.id='toast';document.body.appendChild(t)}t.textContent=m;t.className=ok?'ok':'ng';t.style.opacity=1;clearTimeout(t._h);t._h=setTimeout(()=>t.style.opacity=0,2600)};
 document.addEventListener('click',async e=>{const b=e.target.closest('button.act');if(!b)return;e.preventDefault();if(b.dataset.confirm&&!confirm(b.dataset.confirm))return;
-const card=b.closest('article');const body={action:b.dataset.action,row:b.dataset.row,side:b.dataset.side};const nt=b.closest('.bl')&&b.closest('.bl').querySelector('input.note');if(nt&&nt.value.trim())body.text=nt.value.trim();b.disabled=true;const old=b.textContent;b.textContent='送信中…';
+const card=b.closest('article');const body={action:b.dataset.action,row:b.dataset.row,side:b.dataset.side};const nt=b.closest('.bl')&&b.closest('.bl').querySelector('input.note');if(nt&&nt.value.trim())body.text=nt.value.trim();if(b.dataset.side==='simsel'){const v=[...b.closest('.simsel').querySelectorAll('input[type=checkbox]:checked')].map(i=>i.value);body.text=v.length?v.join(','):'none';}b.disabled=true;const old=b.textContent;b.textContent='送信中…';
 try{const r=await fetch('/api/act',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});const j=await r.json();
 if(j.ok&&b.dataset.keep){toast('「'+old+'」で記録しました',true);b.textContent='✓ '+old;return}
 if(j.ok){toast(j.message||'「'+old+'」で記録しました',true);dset(body.row);if(card){card.style.transition='opacity .4s, max-height .5s';card.style.overflow='hidden';card.style.maxHeight=card.offsetHeight+'px';requestAnimationFrame(()=>{card.style.opacity=0;card.style.maxHeight='0px'});setTimeout(()=>card.remove(),550)}}

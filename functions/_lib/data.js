@@ -74,6 +74,12 @@ function splitCandidate(v) {
   if (!/^https?:\/\//.test(url || '')) return null;
   return { name: cleanName(name) || '似た物件', url, building: isBuildingPage(url), notes: who || ev.length ? [{ who, note: cleanNote(ev.join('｜')) }] : [] };
 }
+// 似た物件1（Claude）・2（Muse）のうち、確認ページで「載せる」に選ばれたものだけ（空欄なら両方）
+function chosenCandidates(r) {
+  const show = String(r.similar_show || '').trim();
+  const allow = show === '' ? null : show === 'なし' ? [] : show.split(/[,、]/).map(s => s.trim());
+  return [['Claude', r.similar1], ['Muse', r.similar2]].filter(([slot]) => !allow || allow.includes(slot)).map(([, v]) => splitCandidate(v));
+}
 // 同じ物件（同じURL・同じ建物名）は1件にまとめる
 function mergeCandidates(list) {
   const out = [];
@@ -137,7 +143,7 @@ function normalize(r) {
   const ready = r.publish_check === '公開OK' && truthy(r.show);
   if (truthy(r.similar) && !ready) {
     p.similar = true;
-    p.candidates = mergeCandidates([r.similar1, r.similar2].map(splitCandidate));
+    p.candidates = mergeCandidates(chosenCandidates(r));
     p.similarSearch = /^https:\/\//.test(String(r.similar_search || '').trim()) ? String(r.similar_search).trim() : '';
     p.name = p.candidates.length ? `${p.candidates[0].name}に似た部屋` : '似た物件あり';
     Object.assign(p, { rent: null, fee: null, deposit: null, keyMoney: null, area: null, age: null, sourceUrl: '', ended: false, checkedAt: '', initialCost: null });
@@ -161,7 +167,7 @@ function normalize(r) {
   p.bldgPage = p.ended ? (/suumo\.jp\/library\/|homes\.co\.jp\/archive\//.test(p.sourceUrl) ? p.sourceUrl : p.buildingUrl || p.sourceUrl) : '';
   // 特定できた物件にも、採用されなかった方の答えを「似た物件」として付ける（掲載している部屋と同じものは除く）
   p.similarSearch = /^https:\/\//.test(String(r.similar_search || '').trim()) ? String(r.similar_search).trim() : '';
-  p.candidates = mergeCandidates([r.similar1, r.similar2].map(splitCandidate)).filter(c => roomKey(c.url) !== roomKey(p.sourceUrl) && c.name !== cleanName(p.name));
+  p.candidates = mergeCandidates(chosenCandidates(r)).filter(c => roomKey(c.url) !== roomKey(p.sourceUrl) && c.name !== cleanName(p.name));
   const cost = costBreakdown(p);
   p.initialCost = cost ? cost.total : null;
   return p;
