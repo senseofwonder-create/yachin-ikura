@@ -86,6 +86,14 @@ function mergeCandidates(list) {
   return out;
 }
 
+const PREF_CODE = { '東京都': 13, '神奈川県': 14, '千葉県': 12, '埼玉県': 11 };
+function suumoBuildingSearch(name, address) {
+  const n = String(name || '').replace(/（[^）]*）/g, '').normalize('NFKC').replace(/\s+/g, ' ').trim();
+  if (!n) return '';
+  const pref = Object.keys(PREF_CODE).find(k => String(address || '').startsWith(k));
+  return `https://suumo.jp/jj/chintai/ichiran/FR301FC001/?ar=030&bs=040&ta=${pref ? PREF_CODE[pref] : 13}&fw2=${encodeURIComponent(n)}`;
+}
+
 function normalize(r) {
   const p = {
     id: String(r.video_id || '').trim(),
@@ -123,9 +131,11 @@ function normalize(r) {
     p.similarLink = p.candidates.length === 1 && !p.similarSearch ? p.candidates[0].url : (p.candidates.length ? '' : p.similarSearch);
     return p;
   }
-  // 同じ建物のほかの部屋（SUUMOの部屋ページ jnc_…?bc=… なら、同じ番号の建物ページが作れる）
-  const bm = String(p.sourceUrl).match(/^https?:\/\/suumo\.jp\/chintai\/jnc_\d+\//);
-  p.buildingUrl = !p.ended && bm ? bm[0] : '';
+  // 同じ建物のほかの部屋：SUUMOを建物名で検索した一覧（その建物の募集中の部屋が並ぶ）
+  // ※SUUMOの jnc_…/ のページは建物ではなく「同じ部屋」のページなので使わない
+  p.buildingUrl = suumoBuildingSearch(p.name, p.address);
+  // 建物のみの物件の「募集中の部屋を見る」：本当の建物ページ（ライブラリー・HOME'S）ならそこ、それ以外は建物名の検索
+  p.bldgPage = p.ended ? (/suumo\.jp\/library\/|homes\.co\.jp\/archive\//.test(p.sourceUrl) ? p.sourceUrl : p.buildingUrl || p.sourceUrl) : '';
   // 特定できた物件にも、採用されなかった方の答えを「似た物件」として付ける（掲載している部屋と同じものは除く）
   p.candidates = mergeCandidates([r.similar1, r.similar2].map(splitCandidate)).filter(c => roomKey(c.url) !== roomKey(p.sourceUrl) && c.name !== cleanName(p.name));
   const cost = costBreakdown(p);

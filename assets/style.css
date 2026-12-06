@@ -196,3 +196,7 @@ button { font-family: inherit; color: inherit; }
 /* 下のメニューを少し小さく */
 .tabbar svg { width: 20px; height: 20px; }
 .tabbar > * { gap: 1px; font-size: 10px; }
+
+.rent-card[data-href] { cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.rent-card[data-href]:active { background: #1d1d1d; }
+.rent-card .go { flex: none; font-size: 28px; line-height: 1; color: #888; padding: 0 2px 0 4px; }

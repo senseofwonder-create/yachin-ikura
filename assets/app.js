@@ -45,13 +45,13 @@
     // 建物・似た物件へのリンク（1件につき多くても1つ）。家賃カードの中に小さく置いて、画面からはみ出さないようにする
     const subLink = p => p.similar
       ? `<a class="sub-link sim" href="${esc(p.similarLink || '/bukken/' + encodeURIComponent(p.id))}"${p.similarLink ? ' target="_blank" rel="noopener nofollow"' : ''}>似た物件を見る ›</a>`
-      : p.buildingUrl ? `<a class="sub-link other" href="${esc(p.buildingUrl)}" target="_blank" rel="noopener nofollow">この建物の他の部屋を見る ›</a>`
-      : p.ended && p.sourceUrl ? `<a class="sub-link" href="${esc(p.sourceUrl)}" target="_blank" rel="noopener nofollow">この建物の募集中の部屋を見る ›</a>` : '';
+      : p.ended && p.bldgPage ? `<a class="sub-link" href="${esc(p.bldgPage)}" target="_blank" rel="noopener nofollow">この建物の募集中の部屋を見る ›</a>`
+      : p.buildingUrl ? `<a class="sub-link other" href="${esc(p.buildingUrl)}" target="_blank" rel="noopener nofollow">この建物の他の部屋を見る ›</a>` : '';
     feed.innerHTML = state.items.map(p => `
       <article class="card${subLink(p) ? ' has-link' : ''}" data-id="${esc(p.id)}">
         <div class="card-head"><span>TikTokの投稿 · ${esc(p.creator)}</span><a href="${esc(p.tiktokUrl)}" target="_blank" rel="noopener">元の投稿を見る</a></div>
         <div class="player-box" data-video="${esc(p.videoId)}"><span class="ph">読み込み中…</span></div>
-        <section class="rent-card" aria-label="家賃情報">
+        <section class="rent-card" role="link" tabindex="0" aria-label="${esc(p.name)}の物件ページを開く" data-href="/bukken/${encodeURIComponent(p.id)}">
           <div class="rent-main">
             <div class="rent-meta">${p.similar ? '<span class="chip sim">部屋は未特定</span>' : `<span class="chip">当サイト調べ</span>`}${p.ended ? '<span class="chip ended">募集終了の可能性</span>' : ''}${p.checkedAt ? `${esc(p.checkedAt)}時点` : ''}</div>
             <div class="rent-name">${esc(p.name)}</div>
@@ -59,7 +59,7 @@
             ${subLink(p)}
           </div>
           <button type="button" class="icon-btn like${liked.has(p.id) ? ' on' : ''}" aria-label="いいね" aria-pressed="${liked.has(p.id)}" data-like="${esc(p.id)}"><svg width="20" height="20" viewBox="0 0 24 24" stroke-width="1.8" aria-hidden="true">${HEART}</svg></button>
-          <a class="detail-btn" href="/bukken/${encodeURIComponent(p.id)}">詳細</a>
+          <span class="go" aria-hidden="true">›</span>
         </section>
       </article>`).join('');
     // 1本目は画面の位置判定を待たずに、すぐ読み込み始める
@@ -326,7 +326,16 @@
 
   function updateLikeCount() { $('#likeCount').textContent = liked.size ? `(${liked.size})` : ''; }
 
+  // 物件の枠をタップしたら物件ページへ（中のボタン・リンクはそれぞれの動きを優先）
+  const openCard = e => {
+    const card = e.target.closest('.rent-card[data-href]');
+    if (!card || e.target.closest('a, button')) return false;
+    location.href = card.dataset.href;
+    return true;
+  };
+  document.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('.rent-card[data-href]')) { e.preventDefault(); location.href = e.target.dataset.href; } });
   document.addEventListener('click', e => {
+    if (openCard(e)) return;
     const t = e.target.closest('button');
     if (!t) return;
     if (t.dataset.like) toggleLike(t.dataset.like);
