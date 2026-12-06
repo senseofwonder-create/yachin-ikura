@@ -72,7 +72,8 @@ function splitCandidate(v) {
   if (/^(Claude|Muse)$/.test(parts[0])) who = parts.shift();
   const [name, url, conf, ...ev] = parts;
   if (!/^https?:\/\//.test(url || '')) return null;
-  return { name: cleanName(name) || '似た物件', url, building: isBuildingPage(url), notes: who || ev.length ? [{ who, note: cleanNote(ev.join('｜')) }] : [] };
+  if (BUILDING_ONLY.test(url)) return null;   // 似た物件は「部屋のページ」だけ（建物のページはAIが部屋のページに直すまで出さない）
+  return { name: cleanName(name) || '似た物件', url, notes: who || ev.length ? [{ who, note: cleanNote(ev.join('｜')) }] : [] };
 }
 // 似た物件1（Claude）・2（Muse）のうち、確認ページで「載せる」に選ばれたものだけ（空欄なら両方）
 function chosenCandidates(r) {
@@ -103,6 +104,14 @@ function parseBuildingRooms(v) {
     return { floor: floor || '', plan: plan || '', area: Number(area) || null, rent: yen(rent), fee: yen(fee), url: /^https?:\/\//.test(url || '') ? url : '' };
   }).filter(x => x.rent != null).slice(0, 20);
   return { rooms, checkedAt };
+}
+
+// 建物のページ（SUUMOライブラリー・HOME'Sの建物ページ）。SUUMOの jnc_…/ は「同じ部屋」のページなので含めない
+const BUILDING_ONLY = /suumo\.jp\/library\/|homes\.co\.jp\/archive\//;
+function rentalBuildingPage(u) {
+  const s = String(u || '').trim();
+  if (!/^https?:\/\//.test(s) || !BUILDING_ONLY.test(s)) return '';
+  return /suumo\.jp\/library\//.test(s) ? s.replace(/#.*$/, '') + '#chintai' : s;   // 売買ではなく賃貸の欄へ
 }
 
 const PREF_CODE = { '東京都': 13, '神奈川県': 14, '千葉県': 12, '埼玉県': 11 };
@@ -162,9 +171,11 @@ function normalize(r) {
   p.bldgNote = cleanNote(r.bldg_note).replace(/。$/, '').slice(0, 40);
   // 同じ建物のほかの部屋：SUUMOを建物名で検索した一覧（その建物の募集中の部屋が並ぶ）
   // ※SUUMOの jnc_…/ のページは建物ではなく「同じ部屋」のページなので使わない
-  p.buildingUrl = suumoBuildingSearch(p.name, p.address);
+  // 同じ建物の他の部屋は「建物のページ（賃貸）」へ：SUUMOライブラリーは賃貸の欄（#chintai）を開く
+  p.buildingPageUrl = rentalBuildingPage(r.building_page) || rentalBuildingPage(p.ended ? p.sourceUrl : '');
+  p.buildingUrl = p.buildingPageUrl;
   // 建物のみの物件の「募集中の部屋を見る」：本当の建物ページ（ライブラリー・HOME'S）ならそこ、それ以外は建物名の検索
-  p.bldgPage = p.ended ? (/suumo\.jp\/library\/|homes\.co\.jp\/archive\//.test(p.sourceUrl) ? p.sourceUrl : p.buildingUrl || p.sourceUrl) : '';
+  p.bldgPage = p.ended ? p.buildingPageUrl : '';
   // 特定できた物件にも、採用されなかった方の答えを「似た物件」として付ける（掲載している部屋と同じものは除く）
   p.similarSearch = /^https:\/\//.test(String(r.similar_search || '').trim()) ? String(r.similar_search).trim() : '';
   p.candidates = mergeCandidates(chosenCandidates(r)).filter(c => roomKey(c.url) !== roomKey(p.sourceUrl) && c.name !== cleanName(p.name));

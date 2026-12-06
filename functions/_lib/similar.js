@@ -6,7 +6,7 @@ export const site = u => ({ 'suumo.jp': 'SUUMO', 'homes.co.jp': "LIFULL HOME'S",
 // 似た物件のカード：何が似ているかを一緒に見せる
 export const candidateCards = list => list.map(c => `
       <div class="sim-item">
-        <p class="sim-name">${esc(c.name)}${c.building ? '<small>（建物の募集中の部屋）</small>' : ''}</p>
+        <p class="sim-name">${esc(c.name)}</p>
         ${c.notes.map(n => `<p class="sim-note">${esc(n.note)}</p>`).join('')}
         <a href="${esc(c.url)}" target="_blank" rel="noopener nofollow">${esc(site(c.url))}でこの物件を見る</a>
       </div>`).join('');

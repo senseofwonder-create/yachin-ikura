@@ -44,7 +44,7 @@ export async function onRequestGet({ params, request }) {
     <p class="b-cost">初期費用の目安 <strong>約${fmtMan(cost?.total)}</strong></p>` : '<div class="b-rent"><strong style="font-size:20px">家賃は建物のページで確認</strong></div>'}
     ${p.tier === 'building' ? `<a class="b-bldg b-sim" href="/niteru/${encodeURIComponent(p.id)}">似た物件を見る</a>` : ''}
     ${p.ended && p.bldgPage ? `<a class="b-bldg" href="${esc(p.bldgPage)}" target="_blank" rel="noopener nofollow">この建物の募集中の部屋を見る</a>`
-      : p.buildingUrl ? `<a class="b-bldg b-other" href="${esc(p.buildingUrl)}" target="_blank" rel="noopener nofollow">この建物の他の部屋を見る（SUUMO）</a>` : ''}
+      : p.buildingUrl ? `<a class="b-bldg b-other" href="${esc(p.buildingUrl)}" target="_blank" rel="noopener nofollow">この建物の他の部屋を見る（賃貸）</a>` : ''}
     <div class="b-actions">
       <button class="btn-ghost" id="likeBtn" type="button" data-id="${esc(p.id)}">いいね</button>
       <button class="btn-ghost" id="shareBtn" type="button">シェア</button>
